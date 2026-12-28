@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -18,13 +19,86 @@ public class WalletRepository {
         this.jdbc = jdbc;
     }
 
+    public boolean insertIdempotencyKey(UUID userId, UUID key, String requestHash) {
+        int rows = jdbc.sql("""
+                insert into idempotency_key (user_id, key, request_hash)
+                values (:userId, :key, :requestHash)
+                on conflict (user_id, key) do nothing
+                """)
+                .param("userId", userId)
+                .param("key", key)
+                .param("requestHash", requestHash)
+                .update();
+        return rows == 1;
+    }
+
+    public Optional<IdempotencyRecord> findIdempotencyKey(UUID userId, UUID key) {
+        return jdbc.sql("""
+                select request_hash, transaction_id
+                  from idempotency_key
+                 where user_id = :userId
+                   and key = :key
+                """)
+                .param("userId", userId)
+                .param("key", key)
+                .query((rs, rowNum) -> new IdempotencyRecord(
+                        rs.getString("request_hash"),
+                        rs.getObject("transaction_id", UUID.class)
+                ))
+                .optional();
+    }
+
+    public void linkIdempotencyKey(UUID userId, UUID key, UUID transactionId) {
+        jdbc.sql("""
+                update idempotency_key
+                   set transaction_id = :transactionId
+                 where user_id = :userId
+                   and key = :key
+                """)
+                .param("transactionId", transactionId)
+                .param("userId", userId)
+                .param("key", key)
+                .update();
+    }
+
+    public Optional<TransferResult> findTransferReceipt(UUID transactionId) {
+        return jdbc.sql("""
+                select t.id,
+                       t.kind,
+                       t.from_account_id,
+                       t.to_account_id,
+                       t.amount_cents,
+                       t.description,
+                       ef.balance_after_cents as from_balance_after_cents,
+                       et.balance_after_cents as to_balance_after_cents,
+                       t.created_at
+                  from ledger_transaction t
+                  join ledger_entry ef on ef.transaction_id = t.id and ef.account_id = t.from_account_id
+                  join ledger_entry et on et.transaction_id = t.id and et.account_id = t.to_account_id
+                 where t.id = :transactionId
+                """)
+                .param("transactionId", transactionId)
+                .query((rs, rowNum) -> new TransferResult(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("kind"),
+                        rs.getLong("from_account_id"),
+                        rs.getLong("to_account_id"),
+                        Money.ofCents(rs.getLong("amount_cents")),
+                        rs.getString("description"),
+                        rs.getLong("from_balance_after_cents"),
+                        rs.getLong("to_balance_after_cents"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()
+                ))
+                .optional();
+    }
+
     public Map<Long, LockedAccount> lockAccountsInOrder(long firstAccountId, long secondAccountId) {
         long minId = Math.min(firstAccountId, secondAccountId);
         long maxId = Math.max(firstAccountId, secondAccountId);
 
         Map<Long, LockedAccount> accounts = new HashMap<>(2);
         jdbc.sql("""
-                select id, kind, balance_cents
+                select id, user_id, kind, balance_cents
                   from account
                  where id in (:firstId, :secondId)
                  order by id
@@ -34,6 +108,7 @@ public class WalletRepository {
                 .param("secondId", maxId)
                 .query((rs, rowNum) -> new LockedAccount(
                         rs.getLong("id"),
+                        rs.getObject("user_id", UUID.class),
                         rs.getString("kind"),
                         rs.getLong("balance_cents")
                 ))
@@ -91,7 +166,10 @@ public class WalletRepository {
                 .update();
     }
 
-    public record LockedAccount(long id, String kind, long balanceCents) {
+    public record IdempotencyRecord(String requestHash, UUID transactionId) {
+    }
+
+    public record LockedAccount(long id, UUID userId, String kind, long balanceCents) {
     }
 
     public record InsertedTransaction(UUID id, Instant createdAt) {

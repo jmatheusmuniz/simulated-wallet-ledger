@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class TransferService {
@@ -21,8 +22,52 @@ public class TransferService {
     }
 
     @Transactional
+    public TransferExecution transfer(
+            UUID userId,
+            UUID idempotencyKey,
+            long fromAccountId,
+            long toAccountId,
+            Money amount,
+            String description
+    ) {
+        if (userId == null) {
+            throw new InvalidTransferException("User id is required");
+        }
+        if (idempotencyKey == null) {
+            throw new InvalidTransferException("Idempotency key is required");
+        }
+        String normalizedDescription = validateMoveInputs(fromAccountId, toAccountId, amount, description);
+        String requestHash = RequestHash.sha256Hex(
+                fromAccountId, toAccountId, amount.cents(), normalizedDescription);
+
+        boolean inserted = repository.insertIdempotencyKey(userId, idempotencyKey, requestHash);
+        if (!inserted) {
+            WalletRepository.IdempotencyRecord existing = repository.findIdempotencyKey(userId, idempotencyKey)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Idempotency key disappeared during lookup: " + idempotencyKey));
+            if (!existing.requestHash().equals(requestHash)) {
+                throw new IdempotencyConflictException(idempotencyKey);
+            }
+            if (existing.transactionId() == null) {
+                throw new IllegalStateException(
+                        "Idempotency key has no linked transaction: " + idempotencyKey);
+            }
+            TransferResult receipt = repository.findTransferReceipt(existing.transactionId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Transaction receipt missing for idempotency key: " + idempotencyKey));
+            return new TransferExecution(receipt, true);
+        }
+
+        TransferResult receipt = executeMove(
+                fromAccountId, toAccountId, amount, normalizedDescription, TX_TRANSFER, userId);
+        repository.linkIdempotencyKey(userId, idempotencyKey, receipt.transactionId());
+        return new TransferExecution(receipt, false);
+    }
+
+    @Transactional
     public TransferResult transfer(long fromAccountId, long toAccountId, Money amount, String description) {
-        return executeMove(fromAccountId, toAccountId, amount, description, TX_TRANSFER);
+        String normalizedDescription = validateMoveInputs(fromAccountId, toAccountId, amount, description);
+        return executeMove(fromAccountId, toAccountId, amount, normalizedDescription, TX_TRANSFER, null);
     }
 
     @Transactional
@@ -32,24 +77,28 @@ public class TransferService {
             Money amount,
             String description
     ) {
-        return executeMove(issuerAccountId, customerAccountId, amount, description, TX_INITIAL_CREDIT);
+        String normalizedDescription = validateMoveInputs(issuerAccountId, customerAccountId, amount, description);
+        return executeMove(issuerAccountId, customerAccountId, amount, normalizedDescription, TX_INITIAL_CREDIT, null);
     }
 
-    private TransferResult executeMove(
-            long fromAccountId,
-            long toAccountId,
-            Money amount,
-            String description,
-            String txKind
-    ) {
+    private String validateMoveInputs(long fromAccountId, long toAccountId, Money amount, String description) {
         if (amount == null || !amount.isPositive()) {
             throw new InvalidTransferException("Transfer amount must be positive");
         }
         if (fromAccountId == toAccountId) {
             throw new InvalidTransferException("Source and destination accounts must differ");
         }
-        String normalizedDescription = normalizeDescription(description);
+        return normalizeDescription(description);
+    }
 
+    private TransferResult executeMove(
+            long fromAccountId,
+            long toAccountId,
+            Money amount,
+            String normalizedDescription,
+            String txKind,
+            UUID expectedOwnerUserId
+    ) {
         Map<Long, WalletRepository.LockedAccount> locked =
                 repository.lockAccountsInOrder(fromAccountId, toAccountId);
         WalletRepository.LockedAccount from = locked.get(fromAccountId);
@@ -64,6 +113,9 @@ public class TransferService {
         if (TX_TRANSFER.equals(txKind)) {
             if (!KIND_CUSTOMER.equals(from.kind()) || !KIND_CUSTOMER.equals(to.kind())) {
                 throw new InvalidTransferException("Transfers are only allowed between customer accounts");
+            }
+            if (expectedOwnerUserId != null && !expectedOwnerUserId.equals(from.userId())) {
+                throw new InvalidTransferException("Source account does not belong to user");
             }
             if (from.balanceCents() < amount.cents()) {
                 throw new InsufficientFundsException(fromAccountId, from.balanceCents(), amount.cents());
