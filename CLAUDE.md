@@ -27,13 +27,13 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 
 - **Etapa 0 concluída** (`f4da1bb`, `487420d`, `dd30f57` na `main`): JDK 25 (Temurin), Maven Wrapper (`only-script`, Maven 3.9.16), tipo `Money` em centavos e `MoneyTest`.
 - **Etapa 1 concluída** (`39331a5`, `96a62e5`, `ccd283d` na `main`, CI `52407392116` verde em 39 s): Spring Boot 4.2.1 mínimo, `/actuator/health`, `compose.yaml` (Postgres 18), `.gitattributes` e `.github/workflows/ci.yml`.
-- **Etapa 2 concluída** (PR #1 mergeado na `main` em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41 verdes).
-- **Etapa 3 concluída** (28/12/2026, branch `feat/ordered-locking-transfer`, PR #2 aberto para aprovação):
-  - Versão ingênua apenas em `src/test` (`NaiveTransferService` + `NaiveTransferIntegrationTest`) provando *lost update* e deadlock (500 pedidos, 20 contas, semente 42, 16 em andamento: `+R$ 6.774,22`, 20/20 contas divergentes, 24 deadlocks, 12.880 ms).
-  - Transferência correta em `wallet/` (`WalletRepository`, `TransferService`, `TransferResult`, exceções de domínio) com `SELECT ... WHERE id IN (...) ORDER BY id FOR UPDATE` em `READ COMMITTED`, `TransferServiceTest` (Mockito, 6) e `TransferConcurrencyIntegrationTest` (2: 500 aleatórios + 200 opostos Ana↔Bruno — `0` divergências, `0` deadlocks, 636 ms).
-  - ADR em `docs/decisions/0002-ordered-row-locking.md` com os números reais medidos em PostgreSQL 18.7.
-  - `.\mvnw.cmd clean verify`: `Tests run: 50, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`).
-- **Próximo passo:** Etapa 4 — idempotência (`idempotency_key`, hash SHA-256 do pedido, replay `200 Idempotent-Replayed: true`, teste de 50 pedidos iguais simultâneos).
+- **Etapa 2 concluída** (PR #1 mergeado em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41 verdes).
+- **Etapa 3 concluída** (PR #2 mergeado em `83c5c37`): transferência ingênua (`+R$ 6.774,22`, 24 deadlocks, 20/20 divergentes, 12.880 ms) vs `FOR UPDATE` em ordem de `id` (`R$ 0,00`, 0 deadlocks, 0 divergentes, 636 ms) e ADR `docs/decisions/0002-ordered-row-locking.md` (50/50 verdes).
+- **Etapa 4 concluída** (28/12/2026, branch `feat/idempotency`, PR #3 via `ponytail-task-to-pr`):
+  - `RequestHash` (SHA-256 canônico `v1`), `IdempotencyConflictException`, `TransferExecution` e métodos de `idempotency_key` + reconstrução do comprovante no `WalletRepository`.
+  - Sobrecarga idempotente no `TransferService` (`INSERT ... ON CONFLICT DO NOTHING` antes dos locks de conta, checagem de dono da conta origem, replay `replayed = true`, conflito de payload e rollback da chave em falha como saldo insuficiente).
+  - `RequestHashTest`, testes unitários atualizados em `TransferServiceTest`, `IdempotencyIntegrationTest` (50 pedidos iguais simultâneos, conflito de payload, isolamento entre usuários, rollback/retry após saldo insuficiente) e ADR `docs/decisions/0004-idempotency.md`.
+- **Próximo passo:** Etapa 5 — usuários, sessão (Spring Session JDBC), Spring Security (cookies `HttpOnly`/`Secure`/`SameSite=Lax`, CSRF `spa()`), endpoints `/api/demo-sessions`, `/api/users`, `/api/session` e teste bloqueando acesso ao comprovante de outro usuário.
 
 ## Comandos
 
@@ -41,7 +41,7 @@ Em `backend/`:
 
 - Windows (PowerShell): `.\mvnw.cmd verify` (exige Docker Desktop ligado por causa dos testes com Testcontainers)
 - Linux/macOS: `./mvnw verify`
-- Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=TransferConcurrencyIntegrationTest`
+- Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=IdempotencyIntegrationTest`
 - Subir a API localmente (com `docker compose up -d` antes): `.\mvnw.cmd spring-boot:run`
 
 Na raiz (PostgreSQL 18 local):
@@ -74,9 +74,12 @@ backend/
     SimulatedWalletLedgerApplication.java
     wallet/
       AccountNotFoundException.java
+      IdempotencyConflictException.java
       InsufficientFundsException.java
       InvalidTransferException.java
       Money.java
+      RequestHash.java
+      TransferExecution.java
       TransferResult.java
       TransferService.java
       WalletRepository.java
@@ -91,9 +94,11 @@ backend/
     LedgerSchemaIntegrationTest.java
     TestcontainersConfiguration.java
     wallet/
+      IdempotencyIntegrationTest.java
       MoneyTest.java
       NaiveTransferIntegrationTest.java
       NaiveTransferService.java
+      RequestHashTest.java
       TransferConcurrencyIntegrationTest.java
       TransferServiceTest.java
 db/
@@ -101,6 +106,7 @@ db/
 docs/
   decisions/
     0002-ordered-row-locking.md
+    0004-idempotency.md
 .env.example
 .gitattributes
 .gitignore
@@ -125,9 +131,9 @@ SECURITY.md
 
 ## Regras do projeto
 
-- **Idioma:** código, testes, SQL, API, ADRs e commits em **inglês**; telas em **português**; README em inglês (`README.md`) e português (`README.pt-BR.md`); documentação de trabalho (`CLAUDE.md` / `AGENTS.md`) em **português do Brasil**.
+- **Idioma:** código, testes, SQL, API, ADRs, PRs e commits em **inglês**; telas em **português**; README em inglês (`README.md`) e português (`README.pt-BR.md`); documentação de trabalho (`CLAUDE.md` / `AGENTS.md`) em **português do Brasil**.
 - **Privacidade:** o repositório será público. `2 - Carteira digital simulada - plano.md` fica no `.gitignore`. Nunca coloque dados pessoais, candidaturas, senhas ou segredos no código, nos docs ou nos commits.
 - **Aviso de simulação:** obrigatório no rodapé de todas as telas, na tela de entrada e no topo dos READMEs. Proibido usar nome, cor ou logotipo de bancos reais ou a marca Pix. Exibir sempre `"fictícios"` junto ao saldo (ex.: `"R$ 1.000,00 fictícios"`).
 - **Dinheiro em centavos:** valores monetários são sempre inteiros em centavos (`long` no Java, `bigint` no SQL). Nunca usar `double` ou `float`.
 - **Fluxo por etapa:** uma etapa por vez, na ordem do plano. Ao final de cada etapa, explicar o código na ordem de leitura e fazer 3 perguntas de entrevista no chat.
-- **Git:** a partir da Etapa 2, criar branch dedicada, commits separados, push da branch e PR aberto para aprovação. **O merge na `main` é sempre do dono** (nada vai direto para a `main`).
+- **Git / PRs:** a partir da Etapa 4, seguir o fluxo **`ponytail-task-to-pr`**: branch dedicada, commits separados (sem force push), push, PR aberto no GitHub e loop de `ponytail-review` com subagente novo e independente até zerar achados (máx. 10 rodadas), respondendo e resolvendo threads no GitHub. **O merge na `main` é sempre do dono** (nada vai direto para a `main`).
