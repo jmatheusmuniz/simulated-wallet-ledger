@@ -20,20 +20,20 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 - **Testcontainers 2.0.5** (`testcontainers-junit-jupiter`, `testcontainers-postgresql`, import `org.testcontainers.postgresql.PostgreSQLContainer` com `@ServiceConnection`)
 - **Angular 22** + **Angular Material** + **Vitest** (Etapas 7 e 8)
 - **Maven Wrapper** (`./mvnw` / `mvnw.cmd`, Maven 3.9.16, `only-script`)
-- **JUnit Jupiter 6.1.3** + **MockMvc**
+- **JUnit Jupiter 6.1.3** + **Mockito** + **MockMvc**
 - **Docker** / Docker Compose + **GitHub Actions** (build Maven + Gitleaks)
 
 ## Estado atual
 
 - **Etapa 0 concluída** (`f4da1bb`, `487420d`, `dd30f57` na `main`): JDK 25 (Temurin), Maven Wrapper (`only-script`, Maven 3.9.16), tipo `Money` em centavos e `MoneyTest`.
 - **Etapa 1 concluída** (`39331a5`, `96a62e5`, `ccd283d` na `main`, CI `52407392116` verde em 39 s): Spring Boot 4.2.1 mínimo, `/actuator/health`, `compose.yaml` (Postgres 18), `.gitattributes` e `.github/workflows/ci.yml`.
-- **Etapa 2 concluída** (28/12/2026, branch `feat/ledger-schema`, PR aberto para aprovação):
-  - Dependências JDBC, Flyway `12.11.0` (`flyway-database-postgresql`), driver PostgreSQL `42.7.15` e Testcontainers `2.0.5` em `backend/pom.xml`; datasource/Hikari (`maximum-pool-size: 5`, `minimum-idle: 0`) em `application.yaml`.
-  - Migrações Flyway: `V1__ledger.sql` (6 tabelas, constraints e índices) e `V2__ledger_invariants.sql` (funções PL/pgSQL e gatilhos `append-only` + `check_double_entry` `deferrable initially deferred`).
-  - Permissões mínimas da role de runtime em `db/grants.sql` (`wallet_app`).
-  - Testes reais contra `postgres:18-alpine` via `TestcontainersConfiguration` (`@ServiceConnection`): `HealthEndpointTest` (2), `LedgerSchemaIntegrationTest` (17), `LedgerPermissionsIntegrationTest` (2) e `MoneyTest` (20) — total `Tests run: 41, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`).
-  - `compose.yaml` validado em execução real (`PostgreSQL 18.7` subiu `healthy` em 6 s em `127.0.0.1:5432` e foi desmontado com `down -v`).
-- **Próximo passo:** Etapa 3 — transferência ingênua nos testes (mostrando saldo errado) versus transferência com bloqueio `FOR UPDATE` em ordem de `id`, mais decisão em `docs/decisions/`.
+- **Etapa 2 concluída** (PR #1 mergeado na `main` em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41 verdes).
+- **Etapa 3 concluída** (28/12/2026, branch `feat/ordered-locking-transfer`, PR #2 aberto para aprovação):
+  - Versão ingênua apenas em `src/test` (`NaiveTransferService` + `NaiveTransferIntegrationTest`) provando *lost update* e deadlock (500 pedidos, 20 contas, semente 42, 16 em andamento: `+R$ 6.774,22`, 20/20 contas divergentes, 24 deadlocks, 12.880 ms).
+  - Transferência correta em `wallet/` (`WalletRepository`, `TransferService`, `TransferResult`, exceções de domínio) com `SELECT ... WHERE id IN (...) ORDER BY id FOR UPDATE` em `READ COMMITTED`, `TransferServiceTest` (Mockito, 6) e `TransferConcurrencyIntegrationTest` (2: 500 aleatórios + 200 opostos Ana↔Bruno — `0` divergências, `0` deadlocks, 636 ms).
+  - ADR em `docs/decisions/0002-ordered-row-locking.md` com os números reais medidos em PostgreSQL 18.7.
+  - `.\mvnw.cmd clean verify`: `Tests run: 50, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`).
+- **Próximo passo:** Etapa 4 — idempotência (`idempotency_key`, hash SHA-256 do pedido, replay `200 Idempotent-Replayed: true`, teste de 50 pedidos iguais simultâneos).
 
 ## Comandos
 
@@ -41,7 +41,7 @@ Em `backend/`:
 
 - Windows (PowerShell): `.\mvnw.cmd verify` (exige Docker Desktop ligado por causa dos testes com Testcontainers)
 - Linux/macOS: `./mvnw verify`
-- Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=LedgerSchemaIntegrationTest`
+- Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=TransferConcurrencyIntegrationTest`
 - Subir a API localmente (com `docker compose up -d` antes): `.\mvnw.cmd spring-boot:run`
 
 Na raiz (PostgreSQL 18 local):
@@ -72,7 +72,14 @@ backend/
   pom.xml
   src/main/java/io/github/jmatheusmuniz/ledger/
     SimulatedWalletLedgerApplication.java
-    wallet/Money.java
+    wallet/
+      AccountNotFoundException.java
+      InsufficientFundsException.java
+      InvalidTransferException.java
+      Money.java
+      TransferResult.java
+      TransferService.java
+      WalletRepository.java
   src/main/resources/
     application.yaml
     db/migration/
@@ -83,9 +90,17 @@ backend/
     LedgerPermissionsIntegrationTest.java
     LedgerSchemaIntegrationTest.java
     TestcontainersConfiguration.java
-    wallet/MoneyTest.java
+    wallet/
+      MoneyTest.java
+      NaiveTransferIntegrationTest.java
+      NaiveTransferService.java
+      TransferConcurrencyIntegrationTest.java
+      TransferServiceTest.java
 db/
   grants.sql
+docs/
+  decisions/
+    0002-ordered-row-locking.md
 .env.example
 .gitattributes
 .gitignore
@@ -110,7 +125,7 @@ SECURITY.md
 
 ## Regras do projeto
 
-- **Idioma:** código, testes, SQL, API e commits em **inglês**; telas em **português**; README em inglês (`README.md`) e português (`README.pt-BR.md`); documentação de trabalho (`CLAUDE.md` / `AGENTS.md`) em **português do Brasil**.
+- **Idioma:** código, testes, SQL, API, ADRs e commits em **inglês**; telas em **português**; README em inglês (`README.md`) e português (`README.pt-BR.md`); documentação de trabalho (`CLAUDE.md` / `AGENTS.md`) em **português do Brasil**.
 - **Privacidade:** o repositório será público. `2 - Carteira digital simulada - plano.md` fica no `.gitignore`. Nunca coloque dados pessoais, candidaturas, senhas ou segredos no código, nos docs ou nos commits.
 - **Aviso de simulação:** obrigatório no rodapé de todas as telas, na tela de entrada e no topo dos READMEs. Proibido usar nome, cor ou logotipo de bancos reais ou a marca Pix. Exibir sempre `"fictícios"` junto ao saldo (ex.: `"R$ 1.000,00 fictícios"`).
 - **Dinheiro em centavos:** valores monetários são sempre inteiros em centavos (`long` no Java, `bigint` no SQL). Nunca usar `double` ou `float`.
