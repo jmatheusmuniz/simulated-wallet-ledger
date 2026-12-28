@@ -1,0 +1,186 @@
+package io.github.jmatheusmuniz.ledger;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Arrays;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class LedgerPermissionsIntegrationTest {
+
+    private static final String APP_ROLE = "wallet_app";
+    private static final String APP_PASSWORD = "wallet_app_test_pass";
+    private static final String PERMISSION_DENIED_SQL_STATE = "42501";
+
+    @Autowired
+    private JdbcClient ownerJdbc;
+
+    @Autowired
+    private PostgreSQLContainer postgres;
+
+    @BeforeEach
+    void prepareRoleAndCleanTables() throws IOException {
+        ownerJdbc.sql("""
+                do $$
+                begin
+                  if not exists (select 1 from pg_roles where rolname = 'wallet_app') then
+                    create role wallet_app login password 'wallet_app_test_pass';
+                  end if;
+                end $$;
+                """).update();
+
+        String grantsSql = Files.readString(Path.of("../db/grants.sql"));
+        Arrays.stream(grantsSql.split(";"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty() && s.lines().anyMatch(line -> {
+                    String trimmed = line.trim();
+                    return !trimmed.isEmpty() && !trimmed.startsWith("--");
+                }))
+                .forEach(statement -> ownerJdbc.sql(statement).update());
+
+        ownerJdbc.sql("""
+                truncate app_user, account, ledger_transaction, ledger_entry,
+                         idempotency_key, reconciliation restart identity
+                """).update();
+    }
+
+    @Test
+    void walletAppCanPerformAllowedLedgerOperations() throws SQLException {
+        try (Connection conn = openAppConnection()) {
+            conn.setAutoCommit(false);
+
+            UUID userId = insertReturningUuid(conn,
+                    "insert into app_user (handle, display_name) values ('ana', 'Ana') returning id");
+            long issuerId = insertReturningLong(conn,
+                    "insert into account (kind) values ('ISSUER') returning id");
+            long anaId = insertReturningLong(conn,
+                    "insert into account (user_id, kind) values (?, 'CUSTOMER') returning id", userId);
+
+            try (PreparedStatement updateIssuer = conn.prepareStatement(
+                    "update account set balance_cents = balance_cents - 1000 where id = ?")) {
+                updateIssuer.setLong(1, issuerId);
+                assertEquals(1, updateIssuer.executeUpdate());
+            }
+            try (PreparedStatement updateAna = conn.prepareStatement(
+                    "update account set balance_cents = balance_cents + 1000 where id = ?")) {
+                updateAna.setLong(1, anaId);
+                assertEquals(1, updateAna.executeUpdate());
+            }
+
+            UUID key = UUID.randomUUID();
+            String hash = "a".repeat(64);
+            try (PreparedStatement insertKey = conn.prepareStatement(
+                    "insert into idempotency_key (user_id, key, request_hash) values (?, ?, ?)")) {
+                insertKey.setObject(1, userId);
+                insertKey.setObject(2, key);
+                insertKey.setString(3, hash);
+                assertEquals(1, insertKey.executeUpdate());
+            }
+
+            UUID txId = insertReturningUuid(conn,
+                    "insert into ledger_transaction (kind, from_account_id, to_account_id, amount_cents) "
+                            + "values ('INITIAL_CREDIT', ?, ?, 1000) returning id", issuerId, anaId);
+            try (PreparedStatement insertEntry = conn.prepareStatement(
+                    "insert into ledger_entry (transaction_id, account_id, amount_cents, balance_after_cents) "
+                            + "values (?, ?, ?, ?)")) {
+                insertEntry.setObject(1, txId);
+                insertEntry.setLong(2, issuerId);
+                insertEntry.setLong(3, -1000L);
+                insertEntry.setLong(4, -1000L);
+                assertEquals(1, insertEntry.executeUpdate());
+
+                insertEntry.setObject(1, txId);
+                insertEntry.setLong(2, anaId);
+                insertEntry.setLong(3, 1000L);
+                insertEntry.setLong(4, 1000L);
+                assertEquals(1, insertEntry.executeUpdate());
+            }
+
+            try (PreparedStatement linkKey = conn.prepareStatement(
+                    "update idempotency_key set transaction_id = ? where user_id = ? and key = ?")) {
+                linkKey.setObject(1, txId);
+                linkKey.setObject(2, userId);
+                linkKey.setObject(3, key);
+                assertEquals(1, linkKey.executeUpdate());
+            }
+
+            try (Statement stmt = conn.createStatement()) {
+                assertEquals(1, stmt.executeUpdate("""
+                        insert into reconciliation (accounts, transactions, mismatched_accounts, unbalanced_transactions, total_cents)
+                        values (2, 1, 0, 0, 0)
+                        """));
+            }
+
+            conn.commit();
+        }
+    }
+
+    @Test
+    void walletAppCannotMutateHistoryOrRestrictedColumns() throws SQLException {
+        try (Connection conn = openAppConnection();
+             Statement stmt = conn.createStatement()) {
+            assertPermissionDenied(stmt, "update account set kind = 'ISSUER'");
+            assertPermissionDenied(stmt, "update ledger_entry set amount_cents = 0");
+            assertPermissionDenied(stmt, "delete from ledger_entry");
+            assertPermissionDenied(stmt, "delete from ledger_transaction");
+            assertPermissionDenied(stmt, "delete from app_user");
+            assertPermissionDenied(stmt, "truncate ledger_entry");
+        }
+    }
+
+    private Connection openAppConnection() throws SQLException {
+        return DriverManager.getConnection(postgres.getJdbcUrl(), APP_ROLE, APP_PASSWORD);
+    }
+
+    private void assertPermissionDenied(Statement stmt, String sql) {
+        SQLException ex = assertThrows(SQLException.class, () -> stmt.execute(sql),
+                "Expected permission denied for SQL: " + sql);
+        assertEquals(PERMISSION_DENIED_SQL_STATE, ex.getSQLState(),
+                "Expected SQLState 42501 for SQL: " + sql + ", got: " + ex.getMessage());
+    }
+
+    private UUID insertReturningUuid(Connection conn, String sql, Object... params) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getObject(1, UUID.class);
+            }
+        }
+    }
+
+    private long insertReturningLong(Connection conn, String sql, Object... params) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    private void bind(PreparedStatement ps, Object... params) throws SQLException {
+        for (int i = 0; i < params.length; i++) {
+            ps.setObject(i + 1, params[i]);
+        }
+    }
+}
