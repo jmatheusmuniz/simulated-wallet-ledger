@@ -29,7 +29,7 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 - **Etapa 1 concluída** (`39331a5`, `96a62e5`, `ccd283d` na `main`, CI `52407392116` verde em 39 s): Spring Boot 4.2.1 mínimo, `/actuator/health`, `compose.yaml` (Postgres 18), `.gitattributes` e `.github/workflows/ci.yml`.
 - **Etapa 2 concluída** (PR #1 mergeado em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41 verdes).
 - **Etapa 3 concluída** (PR #2 mergeado em `83c5c37`): transferência ingênua (`+R$ 6.774,22`, 24 deadlocks, 20/20 divergentes, 12.880 ms) vs `FOR UPDATE` em ordem de `id` (`R$ 0,00`, 0 deadlocks, 0 divergentes, 636 ms) e ADR `docs/decisions/0002-ordered-row-locking.md` (50/50 verdes).
-- **Etapa 4 concluída** (28/12/2026, branch `feat/idempotency`, PR #3 via `ponytail-task-to-pr`):
+- **Etapa 4 concluída** (28/12/2026, PR #3 mergeado em `ac9429f` + PR #4 de follow-up em `feat/idempotency` com ajustes do `ponytail-review`):
   - `RequestHash` (SHA-256 canônico `v1`), `IdempotencyConflictException`, `TransferExecution` e métodos de `idempotency_key` + reconstrução do comprovante no `WalletRepository`.
   - Sobrecarga idempotente no `TransferService` (`INSERT ... ON CONFLICT DO NOTHING` antes dos locks de conta, checagem de dono da conta origem, replay `replayed = true`, conflito de payload e rollback da chave em falha como saldo insuficiente).
   - `RequestHashTest`, testes unitários atualizados em `TransferServiceTest`, `IdempotencyIntegrationTest` (50 pedidos iguais simultâneos, conflito de payload, isolamento entre usuários, rollback/retry após saldo insuficiente) e ADR `docs/decisions/0004-idempotency.md`.

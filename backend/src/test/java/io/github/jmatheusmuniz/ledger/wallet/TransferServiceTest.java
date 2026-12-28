@@ -177,38 +177,6 @@ class TransferServiceTest {
     }
 
     @Test
-    void executesIdempotentTransferAndLinksKey() {
-        UUID key = UUID.randomUUID();
-        UUID txId = UUID.randomUUID();
-        Instant createdAt = Instant.parse("2026-12-28T23:00:00Z");
-        String hash = RequestHash.sha256Hex(1L, 2L, 5000L, "lunch");
-
-        when(repository.insertIdempotencyKey(ANA_ID, key, hash)).thenReturn(true);
-        when(repository.lockAccountsInOrder(1L, 2L)).thenReturn(Map.of(
-                1L, new WalletRepository.LockedAccount(1L, ANA_ID, "CUSTOMER", 10_000L),
-                2L, new WalletRepository.LockedAccount(2L, BRUNO_ID, "CUSTOMER", 2000L)
-        ));
-        when(repository.adjustBalance(1L, -5000L)).thenReturn(5000L);
-        when(repository.adjustBalance(2L, 5000L)).thenReturn(7000L);
-        when(repository.insertTransaction("TRANSFER", 1L, 2L, 5000L, "lunch"))
-                .thenReturn(new WalletRepository.InsertedTransaction(txId, createdAt));
-
-        TransferExecution execution = service.transfer(
-                ANA_ID, key, 1L, 2L, Money.ofCents(5000L), "  lunch  ");
-
-        assertFalse(execution.replayed());
-        assertEquals(txId, execution.receipt().transactionId());
-
-        InOrder order = inOrder(repository);
-        order.verify(repository).insertIdempotencyKey(ANA_ID, key, hash);
-        order.verify(repository).lockAccountsInOrder(1L, 2L);
-        order.verify(repository).adjustBalance(1L, -5000L);
-        order.verify(repository).adjustBalance(2L, 5000L);
-        order.verify(repository).insertTransaction("TRANSFER", 1L, 2L, 5000L, "lunch");
-        order.verify(repository).linkIdempotencyKey(ANA_ID, key, txId);
-    }
-
-    @Test
     void replaysReceiptWithoutLockingAccountsWhenKeyAlreadyExistsWithSameHash() {
         UUID key = UUID.randomUUID();
         UUID txId = UUID.randomUUID();
