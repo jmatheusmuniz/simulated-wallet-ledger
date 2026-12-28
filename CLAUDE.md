@@ -9,42 +9,51 @@
 Todo o dinheiro é 100% fictício. O projeto não é banco nem instituição de pagamento e não tem relação com nenhuma empresa.
 
 O plano local está em `2 - Carteira digital simulada - plano.md` (ignorado pelo Git).
+Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledger` (privado por enquanto).
 
 ## Stack
 
 - **Java 25** (Eclipse Temurin)
-- **Spring Boot 4.2.1** (a partir da Etapa 1)
-- **SQL explícito com `JdbcClient`** (sem JPA/Hibernate)
-- **PostgreSQL 18** + **Flyway**
+- **Spring Boot 4.2.1** (starters modulares: `webmvc`, `actuator` e respectivos `*-test`)
+- **SQL explícito com `JdbcClient`** (sem JPA/Hibernate; a partir da Etapa 2)
+- **PostgreSQL 18** (`postgres:18-alpine` no `compose.yaml`) + **Flyway** (Etapa 2)
 - **Angular 22** + **Angular Material** + **Vitest** (Etapas 7 e 8)
 - **Maven Wrapper** (`./mvnw` / `mvnw.cmd`, Maven 3.9.16, `only-script`)
-- **JUnit Jupiter 6.1.3** (Etapa 0; depois Testcontainers e MockMvc)
-- **Docker** / Docker Compose
+- **JUnit Jupiter 6.1.3** + **MockMvc** (depois Testcontainers)
+- **Docker** / Docker Compose + **GitHub Actions** (build Maven + Gitleaks)
 
 ## Estado atual
 
-- **Etapa 0 concluída** (28/12/2026):
-  - JDK 25 (Temurin) instalado.
-  - Projeto Maven criado em `backend/` com Maven Wrapper (`only-script`, Maven 3.9.16).
-  - Tipo de valor `Money` em centavos (`io.github.jmatheusmuniz.ledger.wallet.Money`) e testes unitários JUnit Jupiter (`MoneyTest`).
-  - Arquivos base da raiz: `.gitignore`, `LICENSE`, `CLAUDE.md`, `AGENTS.md`.
-- **Próximo passo:** Etapa 1 — Spring Boot 4.2.1 mínimo (`/actuator/health`), Docker Compose com PostgreSQL 18 e CI no GitHub Actions.
+- **Etapa 0 concluída** (28/12/2026): JDK 25 (Temurin), Maven Wrapper (`only-script`, Maven 3.9.16), tipo `Money` em centavos e `MoneyTest`.
+- **Etapa 1 concluída** (28/12/2026):
+  - `backend/pom.xml` migrado para `spring-boot-starter-parent:4.2.1` com `spring-boot-starter-webmvc`, `spring-boot-starter-actuator`, `spring-boot-starter-webmvc-test` e `spring-boot-starter-actuator-test`.
+  - Aplicação mínima (`SimulatedWalletLedgerApplication`), `application.yaml` expondo somente `/actuator/health` (`show-details: never`) e `HealthEndpointTest` (usando `@AutoConfigureMockMvc` de `org.springframework.boot.webmvc.test.autoconfigure`).
+  - `.\mvnw.cmd clean verify` verde (`Tests run: 22`, JAR executável gerado) e smoke test HTTP real em `/actuator/health` (`200 {"groups":["liveness","readiness"],"status":"UP"}`) e `/actuator/env` (`404`).
+  - `compose.yaml` com `postgres:18-alpine` (volume em `/var/lib/postgresql`, bind `127.0.0.1`), `.env.example`, `.gitattributes` (`mvnw` sempre LF) e `.github/workflows/ci.yml` (actions pinadas por SHA + Gitleaks). Sintaxe de `compose.yaml` validada com `docker compose config`; container ainda não subido porque o Docker Desktop estava desligado.
+- **Próximo passo:** Etapa 2 — `V1__ledger.sql`, Flyway, `JdbcClient`, permissões restritas (`wallet_app`) e testes de invariantes com Testcontainers.
 
 ## Comandos
 
 Em `backend/`:
 
-- Windows (PowerShell): `.\mvnw.cmd test`
-- Linux/macOS: `./mvnw test`
+- Windows (PowerShell): `.\mvnw.cmd verify` (ou `.\mvnw.cmd test`)
+- Linux/macOS: `./mvnw verify` (ou `./mvnw test`)
 - Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=MoneyTest`
-- Limpar e testar: `.\mvnw.cmd clean test`
+- Subir a API localmente: `.\mvnw.cmd spring-boot:run`
 
-Se o comando `java` padrão do Windows ainda resolver para JDK 17 (por causa de `C:\Program Files\Common Files\Oracle\Java\javapath` no `PATH`), defina `JAVA_HOME` para o diretório do Temurin 25 antes de rodar o Maven Wrapper:
+Na raiz (PostgreSQL 18 local):
+
+- Subir banco: `docker compose up -d`
+- Parar banco: `docker compose down`
+- Validar config: `docker compose config`
+- **Nota Postgres 18:** o volume da imagem oficial `postgres:18` deve ser montado em `/var/lib/postgresql` (não `/var/lib/postgresql/data`).
+
+Se um terminal antigo ainda resolver `java` para JDK 17, defina `JAVA_HOME` para o Temurin 25 antes de rodar o Maven Wrapper:
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-25...'
+$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot'
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-.\mvnw.cmd test
+.\mvnw.cmd verify
 ```
 
 ## Estrutura do repositório
@@ -52,15 +61,24 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 Atual:
 
 ```
+.github/workflows/ci.yml
 backend/
   .mvn/wrapper/maven-wrapper.properties
-  mvnw / mvnw.cmd
+  mvnw / mvnw.cmd / mvnwDebug / mvnwDebug.cmd
   pom.xml
-  src/main/java/io/github/jmatheusmuniz/ledger/wallet/Money.java
-  src/test/java/io/github/jmatheusmuniz/ledger/wallet/MoneyTest.java
+  src/main/java/io/github/jmatheusmuniz/ledger/
+    SimulatedWalletLedgerApplication.java
+    wallet/Money.java
+  src/main/resources/application.yaml
+  src/test/java/io/github/jmatheusmuniz/ledger/
+    HealthEndpointTest.java
+    wallet/MoneyTest.java
+.env.example
+.gitattributes
 .gitignore
 AGENTS.md
 CLAUDE.md
+compose.yaml
 LICENSE
 ```
 
@@ -71,9 +89,7 @@ backend/       Spring Boot (identity, wallet, statement, audit)
 frontend/      Angular 22 + Angular Material + Vitest
 db/            migrações, permissões e carga inicial
 docs/          decisões técnicas (docs/decisions/) e diagramas
-.github/       workflows de CI/CD, Dependabot e modelo de PR
 Dockerfile
-compose.yaml
 README.md
 README.pt-BR.md
 SECURITY.md
