@@ -1,0 +1,28 @@
+# Local planning file (contains personal notes — never commit to public repo)
+2 - Carteira digital simulada - plano.md
+*- plano.md
+
+# Secrets
+.env*
+!.env.example
+
+# Java / Maven
+target/
+backend/target/
+*.class
+*.jar
+*.war
+
+# Frontend / Node (upcoming stages)
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# Local tools, IDEs and OS
+graphify-out/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
