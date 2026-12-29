@@ -1,11 +1,14 @@
 package io.github.jmatheusmuniz.ledger;
 
+import io.github.jmatheusmuniz.ledger.audit.AuditRepository;
+import io.github.jmatheusmuniz.ledger.audit.AuditSummaryView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.IOException;
@@ -22,6 +25,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -131,6 +135,17 @@ class LedgerPermissionsIntegrationTest {
             }
 
             conn.commit();
+
+            AuditRepository auditRepository = new AuditRepository(
+                    JdbcClient.create(new SingleConnectionDataSource(conn, true)));
+            AuditSummaryView snapshot = auditRepository.insertReconciliation();
+            assertTrue(snapshot.healthy());
+            assertEquals(2, snapshot.accounts());
+            assertEquals(1L, snapshot.transactions());
+            assertEquals(0, snapshot.mismatchedAccounts());
+            assertEquals(0, snapshot.unbalancedTransactions());
+            assertEquals(0L, snapshot.totalCents());
+            conn.commit();
         }
     }
 
@@ -178,6 +193,8 @@ class LedgerPermissionsIntegrationTest {
             assertPermissionDenied(stmt, "delete from ledger_transaction");
             assertPermissionDenied(stmt, "delete from app_user");
             assertPermissionDenied(stmt, "truncate ledger_entry");
+            assertPermissionDenied(stmt, "update reconciliation set total_cents = 0");
+            assertPermissionDenied(stmt, "delete from reconciliation");
         }
     }
 

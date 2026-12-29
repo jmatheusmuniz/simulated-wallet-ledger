@@ -91,7 +91,7 @@ public class SecurityConfig {
                                 "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/csrf", "/api/audit/summary").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/demo-sessions", "/api/users", "/api/session").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
