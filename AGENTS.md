@@ -14,7 +14,9 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 ## Stack
 
 - **Java 25** (Eclipse Temurin)
-- **Spring Boot 4.2.1** (starters modulares: `webmvc`, `actuator`, `jdbc`, `flyway` e respectivos `*-test`)
+- **Spring Boot 4.2.1** (`webmvc`, `actuator`, `jdbc`, `flyway`, `security`, `session-jdbc` e respectivos `*-test`)
+- **Spring Security 7.2.1** (`csrf.spa()`, cookie `WALLET_SESSION` `HttpOnly` + `SameSite=Lax`, cabeçalhos CSP/`DENY`/`nosniff`/`no-referrer`)
+- **Spring Session JDBC 4.2.0** (tabelas `spring_session` e `spring_session_attributes` via Flyway)
 - **SQL explícito com `JdbcClient`** (sem JPA/Hibernate)
 - **PostgreSQL 18** (`postgres:18-alpine`, `PostgreSQL 18.7`) + **Flyway 12.11.0** (`flyway-database-postgresql`)
 - **Testcontainers 2.0.5** (`testcontainers-junit-jupiter`, `testcontainers-postgresql`, import `org.testcontainers.postgresql.PostgreSQLContainer` com `@ServiceConnection`)
@@ -27,13 +29,15 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 
 - **Etapa 0 concluída** (`f4da1bb`, `487420d`, `dd30f57` na `main`): JDK 25 (Temurin), Maven Wrapper (`only-script`, Maven 3.9.16), tipo `Money` em centavos e `MoneyTest`.
 - **Etapa 1 concluída** (`39331a5`, `96a62e5`, `ccd283d` na `main`, CI `52407392116` verde em 39 s): Spring Boot 4.2.1 mínimo, `/actuator/health`, `compose.yaml` (Postgres 18), `.gitattributes` e `.github/workflows/ci.yml`.
-- **Etapa 2 concluída** (PR #1 mergeado em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41 verdes).
-- **Etapa 3 concluída** (PR #2 mergeado em `83c5c37`): transferência ingênua (`+R$ 6.774,22`, 24 deadlocks, 20/20 divergentes, 12.880 ms) vs `FOR UPDATE` em ordem de `id` (`R$ 0,00`, 0 deadlocks, 0 divergentes, 636 ms) e ADR `docs/decisions/0002-ordered-row-locking.md` (50/50 verdes).
-- **Etapa 4 concluída** (28/12/2026, PR #3 mergeado em `ac9429f` + PR #4 de follow-up em `feat/idempotency` com ajustes do `ponytail-review`):
-  - `RequestHash` (SHA-256 canônico `v1`), `IdempotencyConflictException`, `TransferExecution` e métodos de `idempotency_key` + reconstrução do comprovante no `WalletRepository`.
-  - Sobrecarga idempotente no `TransferService` (`INSERT ... ON CONFLICT DO NOTHING` antes dos locks de conta, checagem de dono da conta origem, replay `replayed = true`, conflito de payload e rollback da chave em falha como saldo insuficiente).
-  - `RequestHashTest`, testes unitários atualizados em `TransferServiceTest`, `IdempotencyIntegrationTest` (50 pedidos iguais simultâneos, conflito de payload, isolamento entre usuários, rollback/retry após saldo insuficiente) e ADR `docs/decisions/0004-idempotency.md`.
-- **Próximo passo:** Etapa 5 — usuários, sessão (Spring Session JDBC), Spring Security (cookies `HttpOnly`/`Secure`/`SameSite=Lax`, CSRF `spa()`), endpoints `/api/demo-sessions`, `/api/users`, `/api/session` e teste bloqueando acesso ao comprovante de outro usuário.
+- **Etapa 2 concluída** (PR #1 mergeado em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41).
+- **Etapa 3 concluída** (PR #2 mergeado em `83c5c37`): transferência ingênua vs `FOR UPDATE` em ordem de `id` e ADR `docs/decisions/0002-ordered-row-locking.md` (50/50).
+- **Etapa 4 concluída** (PR #3 mergeado em `ac9429f` + PR #4 mergeado em `c16a37b`): `RequestHash`, idempotência no `WalletRepository`/`TransferService`, 3 rodadas de `ponytail-review` (`no findings` na rodada 3), ADR `docs/decisions/0004-idempotency.md` (61/61).
+- **Etapa 5 concluída** (28/12/2026, branch `feat/auth-and-security`, PR #5 via `ponytail-task-to-pr`):
+  - Spring Security `7.2.1` (`csrf.spa()`, `CookieSerializer` `WALLET_SESSION` `HttpOnly` + `SameSite=Lax`, cabeçalhos CSP/`nosniff`/`DENY`/`no-referrer`, erros `application/problem+json`), Spring Session JDBC `4.2.0` (`V3__spring_session.sql`, `AuthenticatedUser` implementa `Principal` para gravar `handle` em `PRINCIPAL_NAME`, `forward-headers-strategy: framework`), seed idempotente `ISSUER` + `ana`/`bruno`/`carla` (`V4__seed_issuer_and_contacts.sql` e `db/seed.sql`), e grants de sessão em `db/grants.sql`.
+  - Pacote `identity/` (`AuthenticatedUser`, `IdentityRepository`, `IdentityService`, `AuthController`), `security/` (`SecurityConfig`, `RateLimiter`, `ApiExceptionHandler`) e API de transferências (`TransferController`, `TransferReceiptView`, `TransferNotFoundException`).
+  - Endpoints: `GET /api/csrf`, `POST /api/demo-sessions`, `POST /api/users`, `POST /api/session`, `DELETE /api/session`, `GET /api/me`, `GET /api/contacts`, `GET /api/recipients/{handle}`, `POST /api/transfers`, `GET /api/transfers/{id}` (retorna `404` para terceiros e nunca expõe o saldo da contraparte).
+  - Testes: `RateLimiterTest`, `AuthAndAccessApiTest`, `HealthEndpointTest` e `LedgerPermissionsIntegrationTest` (cobrindo `spring_session`).
+- **Próximo passo:** Etapa 6 — extrato paginado (`GET /api/statement?before={id}&limit=20`), rotina de reconciliação e resumo público de auditoria (`GET /api/audit/summary`).
 
 ## Comandos
 
@@ -41,8 +45,8 @@ Em `backend/`:
 
 - Windows (PowerShell): `.\mvnw.cmd verify` (exige Docker Desktop ligado por causa dos testes com Testcontainers)
 - Linux/macOS: `./mvnw verify`
-- Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=IdempotencyIntegrationTest`
-- Subir a API localmente (com `docker compose up -d` antes): `.\mvnw.cmd spring-boot:run`
+- Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=AuthAndAccessApiTest`
+- Subir a API localmente (com `docker compose up -d --wait` antes): `.\mvnw.cmd spring-boot:run`
 
 Na raiz (PostgreSQL 18 local):
 
@@ -51,6 +55,7 @@ Na raiz (PostgreSQL 18 local):
 - Validar config: `docker compose config`
 - **Nota Postgres 18:** o volume da imagem oficial `postgres:18` deve ser montado em `/var/lib/postgresql` (não `/var/lib/postgresql/data`).
 - **Nota Testcontainers 2.0:** use `testcontainers-postgresql` e `org.testcontainers.postgresql.PostgreSQLContainer` (sem genérico `<?>`).
+- **Nota produção:** defina `SESSION_COOKIE_SECURE=true` atrás de HTTPS no Render.
 
 Se um terminal antigo ainda resolver `java` para JDK 17, defina `JAVA_HOME` para o Temurin 25 antes de rodar o Maven Wrapper:
 
@@ -72,6 +77,20 @@ backend/
   pom.xml
   src/main/java/io/github/jmatheusmuniz/ledger/
     SimulatedWalletLedgerApplication.java
+    identity/
+      AuthController.java
+      AuthenticatedUser.java
+      DuplicateHandleException.java
+      IdentityRepository.java
+      IdentityService.java
+      InvalidCredentialsException.java
+      InvalidRegistrationException.java
+      RecipientNotFoundException.java
+    security/
+      ApiExceptionHandler.java
+      RateLimitExceededException.java
+      RateLimiter.java
+      SecurityConfig.java
     wallet/
       AccountNotFoundException.java
       IdempotencyConflictException.java
@@ -79,7 +98,10 @@ backend/
       InvalidTransferException.java
       Money.java
       RequestHash.java
+      TransferController.java
       TransferExecution.java
+      TransferNotFoundException.java
+      TransferReceiptView.java
       TransferResult.java
       TransferService.java
       WalletRepository.java
@@ -88,11 +110,16 @@ backend/
     db/migration/
       V1__ledger.sql
       V2__ledger_invariants.sql
+      V3__spring_session.sql
+      V4__seed_issuer_and_contacts.sql
   src/test/java/io/github/jmatheusmuniz/ledger/
+    AuthAndAccessApiTest.java
     HealthEndpointTest.java
     LedgerPermissionsIntegrationTest.java
     LedgerSchemaIntegrationTest.java
     TestcontainersConfiguration.java
+    security/
+      RateLimiterTest.java
     wallet/
       IdempotencyIntegrationTest.java
       MoneyTest.java
@@ -103,6 +130,7 @@ backend/
       TransferServiceTest.java
 db/
   grants.sql
+  seed.sql
 docs/
   decisions/
     0002-ordered-row-locking.md
@@ -119,10 +147,9 @@ LICENSE
 Prevista nas próximas etapas:
 
 ```
-backend/       Spring Boot (identity, wallet, statement, audit)
+backend/       statement, audit
 frontend/      Angular 22 + Angular Material + Vitest
-db/            permissões e carga inicial
-docs/          decisões técnicas (docs/decisions/) e diagramas
+docs/          demais ADRs e diagramas
 Dockerfile
 README.md
 README.pt-BR.md
