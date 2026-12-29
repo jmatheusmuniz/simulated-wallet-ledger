@@ -1,0 +1,123 @@
+ol {
+  display: flex;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+}
+li {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  color: var(--color-muted);
+  font-weight: 550;
+  font-size: 0.875rem;
+  &::after {
+    content: '';
+    height: 4px;
+    border-radius: 4px;
+    background: var(--color-border);
+    transition: background var(--duration-standard) var(--ease-standard);
+  }
+  &[aria-current] {
+    color: var(--color-ink);
+  }
+  &[aria-current]::after {
+    background: var(--color-accent);
+  }
+  &.done::after {
+    background: var(--color-credit);
+  }
+}
+.balance {
+  margin: 8px 0 24px;
+  color: var(--color-muted);
+}
+strong {
+  display: inline-block;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+}
+.field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.field p,
+.page-heading span,
+.replayed {
+  font-size: 0.8125rem;
+}
+input::placeholder,
+.page-heading span {
+  color: var(--color-muted);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips button {
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-link);
+  font-weight: 550;
+  border-color: var(--color-border-strong);
+}
+.chips [aria-pressed='true'] {
+  background: var(--color-link);
+  color: var(--color-canvas);
+  border-color: var(--color-link);
+}
+.chips button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-link);
+}
+form .btn-primary {
+  width: 100%;
+  margin-top: 24px;
+}
+.note {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 0.875rem;
+}
+.note svg {
+  color: var(--color-link);
+}
+.actions {
+  justify-content: space-between;
+}
+.alert-error {
+  margin-top: 16px;
+}
+.replayed {
+  margin-top: 12px;
+  display: inline-block;
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  background: var(--color-surface-subtle);
+}
+@media (max-width: 480px) {
+  li {
+    font-size: 0.8125rem;
+    flex: auto;
+  }
+  .chips button {
+    padding-inline: 8px;
+    flex: 1;
+  }
+  .balance strong {
+    display: block;
+  }
+}

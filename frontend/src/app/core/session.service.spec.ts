@@ -183,6 +183,31 @@ describe('SessionService', () => {
     expect(service.user()).toBeNull();
   });
 
+  it('forces a fresh /api/csrf fetch when requested', async () => {
+    xsrfToken = 'stale-token';
+    const promise = service.ensureCsrfToken(true);
+
+    const req = httpMock.expectOne('/api/csrf');
+    xsrfToken = 'rotated-token';
+    req.flush({ token: 'rotated-token', headerName: 'X-XSRF-TOKEN' });
+
+    await promise;
+    expect(xsrfToken).toBe('rotated-token');
+  });
+
+  it('updates cached balance immutably and discards older in-flight refreshProfile reads', async () => {
+    service.user.set(ALICE);
+    const staleRefresh = service.refreshProfile();
+    const staleReq = httpMock.expectOne('/api/me');
+
+    service.updateBalance(95000);
+    expect(service.user()?.balanceCents).toBe(95000);
+
+    staleReq.flush({ ...ALICE, balanceCents: 100000 });
+    await staleRefresh;
+    expect(service.user()?.balanceCents).toBe(95000);
+  });
+
   it('maps API statuses to clear Portuguese messages without leaking backend English detail', () => {
     expect(mapApiError(new HttpErrorResponse({ status: 0 }))).toContain('Sem conexão');
     expect(mapApiError(new HttpErrorResponse({ status: 401 }))).toBe(
