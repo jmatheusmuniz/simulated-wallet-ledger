@@ -63,4 +63,34 @@ describe('EntryPage', () => {
     fixture.detectChanges();
     expect(root.querySelector('a[href="/inicio"]')?.textContent).toContain('@lua');
   });
+
+  it('does not navigate if destroyed before startDemoSession finishes', async () => {
+    const { root, demo, navigate, fixture } = setup();
+    let resolveDemo!: (value: {
+      handle: string;
+      displayName: string;
+      demo: boolean;
+      balanceCents: number;
+    }) => void;
+    demo.mockReturnValue(new Promise((resolve) => (resolveDemo = resolve)));
+
+    root.querySelector('button')!.click();
+    fixture.destroy();
+    resolveDemo({ handle: 'demo_1', displayName: 'Lua', demo: true, balanceCents: 100000 });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores startDemo clicks while session is busy', async () => {
+    const { root, session, demo, fixture } = setup();
+    session.busy.set(true);
+    fixture.detectChanges();
+
+    (fixture.componentInstance as unknown as { startDemo: () => Promise<void> }).startDemo();
+    await fixture.whenStable();
+
+    expect(demo).not.toHaveBeenCalled();
+  });
 });

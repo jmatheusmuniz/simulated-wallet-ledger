@@ -1,8 +1,12 @@
-import { DOCUMENT } from '@angular/common';
-import { HttpErrorResponse, provideHttpClient, withXsrfConfiguration } from '@angular/common/http';
+import {
+  HttpErrorResponse,
+  HttpXsrfTokenExtractor,
+  provideHttpClient,
+  withXsrfConfiguration,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UserProfile } from './api.models';
 import { mapApiError, SessionService } from './session.service';
 
@@ -16,17 +20,17 @@ const ALICE: UserProfile = {
 describe('SessionService', () => {
   let service: SessionService;
   let httpMock: HttpTestingController;
-  let mockDoc: Document;
+  let xsrfToken: string | null;
 
   beforeEach(() => {
-    mockDoc = { cookie: '' } as Document;
+    xsrfToken = null;
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(
           withXsrfConfiguration({ cookieName: 'XSRF-TOKEN', headerName: 'X-XSRF-TOKEN' }),
         ),
         provideHttpClientTesting(),
-        { provide: DOCUMENT, useValue: mockDoc },
+        { provide: HttpXsrfTokenExtractor, useValue: { getToken: () => xsrfToken } },
       ],
     });
     service = TestBed.inject(SessionService);
@@ -50,11 +54,26 @@ describe('SessionService', () => {
     expect(service.user()).toBeNull();
   });
 
+  it('rethrows non-401 ensureLoaded errors without caching initialized state', async () => {
+    const first = service.ensureLoaded();
+    httpMock
+      .expectOne('/api/me')
+      .flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+    await expect(first).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(service.initialized()).toBe(false);
+
+    const retry = service.ensureLoaded();
+    httpMock.expectOne('/api/me').flush(ALICE);
+    expect(await retry).toEqual(ALICE);
+    expect(service.initialized()).toBe(true);
+  });
+
   it('fetches CSRF token before creating a demo session when cookie is missing', async () => {
     const promise = service.startDemoSession();
 
     const csrfReq = httpMock.expectOne('/api/csrf');
-    mockDoc.cookie = 'XSRF-TOKEN=fresh-token';
+    xsrfToken = 'fresh-token';
     csrfReq.flush({ token: 'fresh-token', headerName: 'X-XSRF-TOKEN' });
 
     await Promise.resolve();
@@ -72,7 +91,7 @@ describe('SessionService', () => {
   });
 
   it('skips /api/csrf when XSRF-TOKEN cookie is already present', async () => {
-    mockDoc.cookie = 'XSRF-TOKEN=existing-token';
+    xsrfToken = 'existing-token';
     const promise = service.signIn({ handle: 'alice', password: 'correct-password' });
 
     await Promise.resolve();
@@ -87,7 +106,7 @@ describe('SessionService', () => {
 
   it('clears local session state on signOut even if backend returns 401', async () => {
     service.user.set(ALICE);
-    mockDoc.cookie = 'XSRF-TOKEN=existing-token';
+    xsrfToken = 'existing-token';
 
     const promise = service.signOut();
     await Promise.resolve();
@@ -101,10 +120,46 @@ describe('SessionService', () => {
     expect(service.busy()).toBe(false);
   });
 
+  it('rethrows 500 on signOut while still clearing local session state and busy', async () => {
+    service.user.set(ALICE);
+    xsrfToken = 'existing-token';
+
+    const promise = service.signOut();
+    await Promise.resolve();
+    httpMock
+      .expectOne('/api/session')
+      .flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+    await expect(promise).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(service.user()).toBeNull();
+    expect(service.initialized()).toBe(true);
+    expect(service.busy()).toBe(false);
+  });
+
+  it('clears user on 401 refreshProfile but ignores stale 401 after a newer login', async () => {
+    service.user.set(ALICE);
+    const activeRefresh = service.refreshProfile();
+    httpMock.expectOne('/api/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await expect(activeRefresh).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(service.user()).toBeNull();
+    expect(service.initialized()).toBe(true);
+
+    const staleRefresh = service.refreshProfile();
+    const staleReq = httpMock.expectOne('/api/me');
+    xsrfToken = 'existing-token';
+    const login = service.signIn({ handle: 'alice', password: 'correct-password' });
+    await Promise.resolve();
+    httpMock.expectOne('/api/session').flush(ALICE);
+    await login;
+    staleReq.flush(null, { status: 401, statusText: 'Unauthorized' });
+    await expect(staleRefresh).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(service.user()).toEqual(ALICE);
+  });
+
   it('ignora a consulta inicial se o login terminou antes dela', async () => {
     const pending = service.ensureLoaded();
     const initial = httpMock.expectOne('/api/me');
-    mockDoc.cookie = 'XSRF-TOKEN=existing-token';
+    xsrfToken = 'existing-token';
     const login = service.signIn({ handle: 'alice', password: 'correct-password' });
     await Promise.resolve();
     httpMock.expectOne('/api/session').flush(ALICE);
@@ -118,7 +173,7 @@ describe('SessionService', () => {
     service.user.set(ALICE);
     const pending = service.refreshProfile();
     const refresh = httpMock.expectOne('/api/me');
-    mockDoc.cookie = 'XSRF-TOKEN=existing-token';
+    xsrfToken = 'existing-token';
     const logout = service.signOut();
     await Promise.resolve();
     httpMock.expectOne('/api/session').flush(null);
@@ -128,7 +183,7 @@ describe('SessionService', () => {
     expect(service.user()).toBeNull();
   });
 
-  it('maps API statuses to clear Portuguese messages', () => {
+  it('maps API statuses to clear Portuguese messages without leaking backend English detail', () => {
     expect(mapApiError(new HttpErrorResponse({ status: 0 }))).toContain('Sem conexão');
     expect(mapApiError(new HttpErrorResponse({ status: 401 }))).toBe(
       'Apelido ou senha incorretos.',
@@ -137,6 +192,9 @@ describe('SessionService', () => {
     expect(mapApiError(new HttpErrorResponse({ status: 429 }))).toContain('Muitas tentativas');
     expect(
       mapApiError(new HttpErrorResponse({ status: 400, error: { detail: 'Handle is reserved' } })),
-    ).toBe('Handle is reserved');
+    ).toBe('Dados inválidos. Revise os campos e tente novamente.');
+    expect(
+      mapApiError(new HttpErrorResponse({ status: 422, error: { detail: 'Insufficient funds' } })),
+    ).toBe('Operação recusada pelas regras da carteira.');
   });
 });

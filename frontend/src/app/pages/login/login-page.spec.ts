@@ -119,4 +119,25 @@ describe('LoginPage', () => {
     );
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('does not navigate if destroyed before signIn finishes', async () => {
+    const { fill, signIn, navigate, root, fixture } = setup();
+    let resolveSignIn!: (value: {
+      handle: string;
+      displayName: string;
+      balanceCents: number;
+      demo: boolean;
+    }) => void;
+    signIn.mockReturnValue(new Promise((resolve) => (resolveSignIn = resolve)));
+
+    fill('handle', 'lua');
+    fill('password', password);
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    fixture.destroy();
+    resolveSignIn({ handle: 'lua', displayName: 'Lua', balanceCents: 0, demo: false });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

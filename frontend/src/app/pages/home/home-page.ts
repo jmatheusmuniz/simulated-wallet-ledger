@@ -57,7 +57,7 @@ export class HomePage implements OnInit {
         await this.router.navigate(['/']);
         return;
       }
-      this.error.set(mapApiError(error, { useServerDetail: false }));
+      this.error.set(mapApiError(error));
     } finally {
       this.loading.set(false);
     }

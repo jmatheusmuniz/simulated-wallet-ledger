@@ -23,13 +23,6 @@ export interface StatementPage {
   hasMore: boolean;
 }
 
-export interface ProblemDetail {
-  type?: string;
-  title?: string;
-  status?: number;
-  detail?: string;
-}
-
 export interface SignUpPayload {
   handle: string;
   displayName?: string;

@@ -20,7 +20,7 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 - **SQL explícito com `JdbcClient`** (sem JPA/Hibernate)
 - **PostgreSQL 18** (`postgres:18-alpine`, `PostgreSQL 18.7`) + **Flyway 12.11.0** (`flyway-database-postgresql`)
 - **Testcontainers 2.0.5** (`testcontainers-junit-jupiter`, `testcontainers-postgresql`, import `org.testcontainers.postgresql.PostgreSQLContainer` com `@ServiceConnection`)
-- **Angular 22.3** + **Angular Material 22.3** + **TypeScript 6.0** + **Vitest 5.0** + **`@fontsource-variable/inter`** (Etapas 7 e 8)
+- **Angular 22.3** + **TypeScript 6.0** + **Vitest 5.0** + **`@fontsource-variable/inter`** (Etapas 7 e 8; `@angular/material` removido na Etapa 7 por não ter uso — readicionar só se a Etapa 8 usar componentes Material)
 - **Maven Wrapper** (`./mvnw` / `mvnw.cmd`, Maven 3.9.16, `only-script`)
 - **JUnit Jupiter 6.1.3** + **Mockito** + **MockMvc**
 - **Docker** / Docker Compose + **GitHub Actions** (jobs `backend`, `frontend` e `secrets` com Gitleaks)
@@ -42,7 +42,7 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
   - Pacote `audit/` (`AuditSummaryView`, `AuditRepository` com `INSERT ... SELECT` O(N) via `LEFT JOIN` único sobre `ledger_transaction` e verificação de partidas dobradas em paridade com `V2__ledger_invariants.sql`, `AuditService` com `TransactionTemplate` em `ISOLATION_REPEATABLE_READ`, lock single-flight e relógio único `clock.instant()` gravado em `executed_at`, `AuditController` público em `GET /api/audit/summary` expondo apenas totais).
   - Testes: `StatementServiceTest`, `AuditServiceTest`, `StatementAndAuditApiTest` (paginação completa, saldo corrido, isolamento, cache da reconciliação, detecção de saldo corrompido, transação desbalanceada e banco vazio) e `LedgerPermissionsIntegrationTest` (executando `AuditRepository.insertReconciliation(Instant)` como `wallet_app` e bloqueando `UPDATE`/`DELETE` em `reconciliation`).
 - **Etapa 7 concluída** (28/12/2026, branch `feat/angular-base`, PR #8 via `ponytail-task-to-pr`):
-  - Base **Angular 22.3** (standalone, signals, zoneless) + **Angular Material 22.3** + **TypeScript 6.0** + **Vitest 5.0** + `@fontsource-variable/inter` (self-hosted, compatível com CSP `default-src 'self'`), proxy `/api` e `/actuator` em `frontend/proxy.conf.json`, e job `frontend` no `.github/workflows/ci.yml` (`actions/setup-node` fixado por SHA, Node 24).
+  - Base **Angular 22.3** (standalone, signals, zoneless) + **TypeScript 6.0** + **Vitest 5.0** + `@fontsource-variable/inter` (self-hosted, `inlineCritical: false` em produção para compatibilidade com CSP `default-src 'self'`), proxy `/api` e `/actuator` em `frontend/proxy.conf.json`, e job `frontend` no `.github/workflows/ci.yml` (`actions/setup-node` fixado por SHA, Node 24).
   - Design **Terafox** documentado em `DESIGN.md` (implementado por Codex `gpt-6.3-astra` em `high`): azul-petróleo profundo, ciano suave, laranja quente, paisagem ilustrada com raposa e paralaxe, animações discretas com `prefers-reduced-motion`, ícones SVG inline e simulador interativo de partidas dobradas na entrada.
   - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `XSRF-TOKEN` dinâmico e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos, `placeholder` para rotas da Etapa 8).
   - Verificação: 42/42 Vitest, build de produção sem avisos (373,47 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular (`Testar agora`, `Sair`, `Criar conta`, `Entrar`, sem erros de console/5xx/403 nem overflow em 1280 e 390 px).
@@ -168,7 +168,7 @@ docs/
     0004-idempotency.md
 frontend/
   angular.json / package.json / package-lock.json / proxy.conf.json / tsconfig*.json
-  public/favicon.ico
+  public/ledger.svg
   src/
     index.html / main.ts / styles.scss
     app/

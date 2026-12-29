@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { mapApiError, SessionService } from '../../core/session.service';
 import { Landscape } from '../../shared/landscape/landscape';
@@ -13,6 +13,7 @@ import { SimulationNotice } from '../../shared/simulation-notice/simulation-noti
   styleUrl: './entry-page.scss',
 })
 export class EntryPage {
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly feedback = inject(Feedback);
@@ -22,13 +23,16 @@ export class EntryPage {
   protected readonly error = signal('');
 
   protected async startDemo() {
+    if (this.session.busy()) return;
     this.error.set('');
     try {
       await this.session.startDemoSession();
+      if (this.destroyRef.destroyed) return;
       this.feedback.confirm('Demonstração iniciada.');
       await this.router.navigate(['/inicio']);
     } catch (error) {
-      this.error.set(mapApiError(error, { useServerDetail: false }));
+      if (this.destroyRef.destroyed) return;
+      this.error.set(mapApiError(error));
     }
   }
 }

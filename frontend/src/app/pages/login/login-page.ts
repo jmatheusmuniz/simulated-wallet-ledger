@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Feedback } from '../../shared/feedback';
@@ -16,6 +16,7 @@ function normalizeHandle(value: string) {
   styleUrl: './login-page.scss',
 })
 export class LoginPage {
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly session = inject(SessionService);
   private readonly router = inject(Router);
   protected readonly creating = signal(false);
@@ -61,18 +62,21 @@ export class LoginPage {
       this.form.markAllAsTouched();
       return;
     }
+    const creating = this.creating();
     const { handle, password, displayName } = this.form.getRawValue();
     const credentials = { handle: normalizeHandle(handle), password };
     try {
-      if (this.creating()) {
+      if (creating) {
         await this.session.signUp({ ...credentials, displayName: displayName.trim() || undefined });
       } else {
         await this.session.signIn(credentials);
       }
-      this.feedback.confirm(this.creating() ? 'Conta de estudo criada.' : 'Acesso confirmado.');
+      if (this.destroyRef.destroyed) return;
+      this.feedback.confirm(creating ? 'Conta de estudo criada.' : 'Acesso confirmado.');
       await this.router.navigate(['/inicio']);
     } catch (error) {
-      this.error.set(mapApiError(error, { useServerDetail: false }));
+      if (this.destroyRef.destroyed) return;
+      this.error.set(mapApiError(error));
     }
   }
 }

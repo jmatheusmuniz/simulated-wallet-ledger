@@ -1,15 +1,12 @@
-import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpXsrfTokenExtractor } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ProblemDetail, SignInPayload, SignUpPayload, UserProfile } from './api.models';
-
-const XSRF_COOKIE_PATTERN = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/;
+import { SignInPayload, SignUpPayload, UserProfile } from './api.models';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly http = inject(HttpClient);
-  private readonly document = inject(DOCUMENT);
+  private readonly xsrfTokenExtractor = inject(HttpXsrfTokenExtractor);
 
   readonly user = signal<UserProfile | null>(null);
   readonly initialized = signal(false);
@@ -68,43 +65,16 @@ export class SessionService {
     }
   }
 
-  async startDemoSession(): Promise<UserProfile> {
-    this.busy.set(true);
-    try {
-      await this.ensureCsrfToken();
-      const profile = await firstValueFrom(this.http.post<UserProfile>('/api/demo-sessions', {}));
-      this.user.set(profile);
-      this.initialized.set(true);
-      return profile;
-    } finally {
-      this.busy.set(false);
-    }
+  startDemoSession(): Promise<UserProfile> {
+    return this.establishSession('/api/demo-sessions', {});
   }
 
-  async signIn(payload: SignInPayload): Promise<UserProfile> {
-    this.busy.set(true);
-    try {
-      await this.ensureCsrfToken();
-      const profile = await firstValueFrom(this.http.post<UserProfile>('/api/session', payload));
-      this.user.set(profile);
-      this.initialized.set(true);
-      return profile;
-    } finally {
-      this.busy.set(false);
-    }
+  signIn(payload: SignInPayload): Promise<UserProfile> {
+    return this.establishSession('/api/session', payload);
   }
 
-  async signUp(payload: SignUpPayload): Promise<UserProfile> {
-    this.busy.set(true);
-    try {
-      await this.ensureCsrfToken();
-      const profile = await firstValueFrom(this.http.post<UserProfile>('/api/users', payload));
-      this.user.set(profile);
-      this.initialized.set(true);
-      return profile;
-    } finally {
-      this.busy.set(false);
-    }
+  signUp(payload: SignUpPayload): Promise<UserProfile> {
+    return this.establishSession('/api/users', payload);
   }
 
   async signOut(): Promise<void> {
@@ -123,28 +93,37 @@ export class SessionService {
     }
   }
 
+  private async establishSession(url: string, body: unknown): Promise<UserProfile> {
+    this.busy.set(true);
+    try {
+      await this.ensureCsrfToken();
+      const profile = await firstValueFrom(this.http.post<UserProfile>(url, body));
+      this.user.set(profile);
+      this.initialized.set(true);
+      return profile;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   private async ensureCsrfToken(): Promise<void> {
-    const match = XSRF_COOKIE_PATTERN.exec(this.document.cookie);
-    if (match && match[1].trim().length > 0) {
+    if (this.xsrfTokenExtractor.getToken()?.trim()) {
       return;
     }
     await firstValueFrom(this.http.get('/api/csrf'));
   }
 }
 
-export function mapApiError(error: unknown, { useServerDetail = true } = {}): string {
+export function mapApiError(error: unknown): string {
   if (!(error instanceof HttpErrorResponse)) {
     return 'Não foi possível concluir a ação. Tente novamente.';
   }
-
-  const problem = error.error as ProblemDetail | null;
-  const detail = useServerDetail && typeof problem?.detail === 'string' ? problem.detail : '';
 
   switch (error.status) {
     case 0:
       return 'Sem conexão com o servidor. Confira se a API está ligada e tente novamente.';
     case 400:
-      return detail || 'Dados inválidos. Revise os campos e tente novamente.';
+      return 'Dados inválidos. Revise os campos e tente novamente.';
     case 401:
       return 'Apelido ou senha incorretos.';
     case 403:
@@ -154,7 +133,7 @@ export function mapApiError(error: unknown, { useServerDetail = true } = {}): st
     case 409:
       return 'Este apelido já está em uso. Escolha outro apelido fictício.';
     case 422:
-      return detail || 'Operação recusada pelas regras da carteira.';
+      return 'Operação recusada pelas regras da carteira.';
     case 429:
       return 'Muitas tentativas em sequência. Aguarde alguns segundos e tente novamente.';
     default:

@@ -29,7 +29,7 @@
     @if (error()) {
       <div role="alert" aria-live="polite" class="alert-error">
         {{ error() }}
-        <button class="text-link" type="button" (click)="startDemo()">Tentar de novo</button>
+        <button class="text-link" type="button" [disabled]="session.busy()" (click)="startDemo()">Tentar de novo</button>
       </div>
     }
     <app-simulation-notice variant="banner" />
