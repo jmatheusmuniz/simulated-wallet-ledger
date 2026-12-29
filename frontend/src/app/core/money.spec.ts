@@ -58,6 +58,9 @@ describe('money helpers', () => {
     expect(parseBrlToCents('50,123')).toBeNull();
     expect(parseBrlToCents('1.23')).toBeNull();
     expect(parseBrlToCents('50.50')).toBeNull();
+    expect(parseBrlToCents('0.500')).toBeNull();
+    expect(parseBrlToCents('0.001')).toBeNull();
+    expect(parseBrlToCents('00.500')).toBeNull();
     expect(parseBrlToCents('abc')).toBeNull();
     expect(parseBrlToCents('90071992547409,92')).toBeNull();
   });

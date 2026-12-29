@@ -26,7 +26,7 @@ export function utf8ByteLength(value: string): number {
   return textEncoder.encode(value).length;
 }
 
-const brlPattern = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/;
+const brlPattern = /^([1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/;
 const maxSafeBigInt = BigInt(Number.MAX_SAFE_INTEGER);
 
 /**

@@ -55,16 +55,9 @@ export interface TransferResponse {
   createdAt: string;
 }
 
-export interface TransferReceiptView {
-  transactionId: string;
-  fromHandle: string;
+export interface TransferReceiptView extends TransferResponse {
   fromDisplayName: string | null;
-  toHandle: string;
   toDisplayName: string | null;
-  amountCents: number;
-  description: string | null;
-  balanceAfterCents: number;
-  createdAt: string;
 }
 
 export interface AuditSummary {
