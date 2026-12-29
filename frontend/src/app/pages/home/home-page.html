@@ -64,7 +64,7 @@
                 ? 'Crédito inicial'
                 : entry.counterpartyDisplayName || '@' + entry.counterpartyHandle
             }}</strong>
-            @if (entry.description) {
+            @if (entry.description && entry.kind !== 'INITIAL_CREDIT') {
               <p>{{ entry.description }}</p>
             }
           </div>

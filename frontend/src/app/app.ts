@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SessionService } from './core/session.service';
 import { Feedback } from './shared/feedback';
@@ -20,6 +20,14 @@ export class App implements OnInit {
   );
   protected readonly signingOut = signal(false);
   protected readonly signOutFailed = signal(false);
+
+  constructor() {
+    effect(() => {
+      if (this.session.isAuthenticated()) {
+        this.signOutFailed.set(false);
+      }
+    });
+  }
 
   ngOnInit() {
     void this.session.ensureLoaded().catch(() => null);

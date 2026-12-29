@@ -43,9 +43,9 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
   - Testes: `StatementServiceTest`, `AuditServiceTest`, `StatementAndAuditApiTest` (paginação completa, saldo corrido, isolamento, cache da reconciliação, detecção de saldo corrompido, transação desbalanceada e banco vazio) e `LedgerPermissionsIntegrationTest` (executando `AuditRepository.insertReconciliation(Instant)` como `wallet_app` e bloqueando `UPDATE`/`DELETE` em `reconciliation`).
 - **Etapa 7 concluída** (28/12/2026, branch `feat/angular-base`, PR #8 via `ponytail-task-to-pr`):
   - Base **Angular 22.3** (standalone, signals, zoneless) + **TypeScript 6.0** + **Vitest 5.0** + `@fontsource-variable/inter` (self-hosted, `inlineCritical: false` em produção para compatibilidade com CSP `default-src 'self'`), proxy `/api` e `/actuator` em `frontend/proxy.conf.json`, e job `frontend` no `.github/workflows/ci.yml` (`actions/setup-node` fixado por SHA, Node 24).
-  - Design **Terafox** documentado em `DESIGN.md` (implementado por Codex `gpt-6.3-astra` em `high`): azul-petróleo profundo, ciano suave, laranja quente, paisagem ilustrada com raposa e paralaxe, animações discretas com `prefers-reduced-motion`, ícones SVG inline e simulador interativo de partidas dobradas na entrada.
-  - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `XSRF-TOKEN` dinâmico e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos, `placeholder` para rotas da Etapa 8).
-  - Verificação: 42/42 Vitest, build de produção sem avisos (373,47 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular (`Testar agora`, `Sair`, `Criar conta`, `Entrar`, sem erros de console/5xx/403 nem overflow em 1280 e 390 px).
+  - Design **Terafox** documentado em `DESIGN.md` e `docs/design-system.svg` (implementado por Codex `gpt-6.3-astra` em `high`): azul-petróleo profundo, ciano suave, laranja quente, ícone SVG próprio (`frontend/public/ledger.svg`, duas páginas espelhadas formando a raposa), marca vetorial no cabeçalho (`frontend/public/brand-wordmark.svg`), paisagem ilustrada com raposa e paralaxe, animações discretas com `prefers-reduced-motion`, ícones SVG inline e simulador interativo de partidas dobradas na entrada.
+  - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `HttpXsrfTokenExtractor`, `establishSession` e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos sem vazar descrição em inglês do `INITIAL_CREDIT`, `placeholder` para rotas da Etapa 8).
+  - Verificação: 49/49 Vitest, build de produção sem avisos (365,62 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular (`Testar agora`, `Sair`, `Criar conta`, `Entrar`, sem erros de console/5xx/403 nem overflow em 1280 e 390 px).
 - **Próximo passo:** Etapa 8 — telas de transferência (dados, revisão e comprovante), extrato paginado completo e página pública de auditoria.
 
 ## Comandos
@@ -163,12 +163,15 @@ backend/
 db/
   grants.sql
 docs/
+  design-system.svg
   decisions/
     0002-ordered-row-locking.md
     0004-idempotency.md
 frontend/
   angular.json / package.json / package-lock.json / proxy.conf.json / tsconfig*.json
-  public/ledger.svg
+  public/
+    brand-wordmark.svg
+    ledger.svg
   src/
     index.html / main.ts / styles.scss
     app/

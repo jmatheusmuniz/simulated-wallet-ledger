@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#ff8349"/><g stroke="#152528" stroke-width="2" fill="none" stroke-linecap="round"><rect x="7" y="7" width="18" height="18" rx="3"/><path d="M7 13h18M14 13v12m4-8h3m-3 4h3"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Raposa de duas páginas</title>
+  <rect width="64" height="64" rx="16" fill="#FF8349"/>
+  <path fill="#152528" d="M8 10 29 22V40L10 30ZM56 10 35 22V40L54 30ZM8 36 32 48 56 36 32 56Z"/>
+</svg>
