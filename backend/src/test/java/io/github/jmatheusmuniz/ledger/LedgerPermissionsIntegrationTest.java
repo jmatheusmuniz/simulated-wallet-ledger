@@ -199,6 +199,36 @@ class LedgerPermissionsIntegrationTest {
         }
     }
 
+    @Test
+    void ownerResetScriptWipesDemoDataAndRestoresBalancedSeed() throws Exception {
+        String resetSql = Files.readString(Path.of("../db/reset-demo.sql"));
+        ownerJdbc.sql("insert into app_user (handle, display_name) values ('demo_temp', 'Temp')").update();
+        ownerJdbc.sql("""
+                insert into spring_session
+                  (primary_id, session_id, creation_time, last_access_time, max_inactive_interval, expiry_time, principal_name)
+                values ('p1', 's1', 1, 1, 1800, 1801, 'demo_temp')
+                """).update();
+
+        try (Connection conn = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             Statement stmt = conn.createStatement()) {
+            stmt.execute(resetSql);
+        }
+
+        assertEquals(0L, ownerJdbc.sql("select count(*) from spring_session").query(Long.class).single());
+        assertEquals(3L, ownerJdbc.sql("select count(*) from app_user").query(Long.class).single());
+        assertEquals(0L, ownerJdbc.sql("select count(*) from app_user where handle = 'demo_temp'")
+                .query(Long.class).single());
+
+        AuditSummaryView snapshot = new AuditRepository(ownerJdbc).insertReconciliation(Instant.now());
+        assertTrue(snapshot.healthy());
+        assertEquals(4, snapshot.accounts());
+        assertEquals(3L, snapshot.transactions());
+        assertEquals(0, snapshot.mismatchedAccounts());
+        assertEquals(0, snapshot.unbalancedTransactions());
+        assertEquals(0L, snapshot.totalCents());
+    }
+
     private Connection openAppConnection() throws SQLException {
         return DriverManager.getConnection(postgres.getJdbcUrl(), APP_ROLE, APP_PASSWORD);
     }

@@ -1,0 +1,12 @@
+.git
+.github
+backend/target
+frontend/node_modules
+frontend/dist
+frontend/.angular
+graphify-out
+docs
+*.md
+.env
+.env.*
+2 - Carteira digital simulada - plano.md
