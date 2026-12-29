@@ -1,0 +1,121 @@
+<section class="surface-card">
+  <h1>Conta de estudo</h1>
+  <div class="segmented" role="group" aria-label="Acesso à conta" [class.second]="creating()">
+    <button
+      type="button"
+      [attr.aria-pressed]="!creating()"
+      [disabled]="session.busy()"
+      (click)="setMode(false)"
+    >
+      Entrar
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="creating()"
+      [disabled]="session.busy()"
+      (click)="setMode(true)"
+    >
+      Criar conta
+    </button>
+  </div>
+  <p>
+    Conta de estudo sem dados pessoais — use apenas um apelido fictício e uma senha exclusiva para
+    esta simulação.
+  </p>
+  <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="session.busy()">
+    @let handle = fields.handle;
+    @let name = fields.displayName;
+    @let password = fields.password;
+    @let handleError = handle.touched && handle.invalid;
+    @let passwordError = password.hasError('tooLong') || (password.touched && password.invalid);
+    <div>
+      <label for="handle">Apelido fictício</label>
+      <input
+        id="handle"
+        formControlName="handle"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        aria-describedby="handle-help"
+        [attr.aria-invalid]="handleError"
+      />
+      <small id="handle-help" aria-live="polite" [class.invalid]="handleError">
+        @if (handleError && handle.hasError('required')) {
+          Informe seu apelido fictício.
+        } @else if (handleError && handle.hasError('reserved')) {
+          Esse apelido é reservado. Escolha outro sem o prefixo demo_ e diferente de issuer.
+        } @else {
+          Use de 3 a 30 caracteres com letras de a a z, números ou sublinhado (_).
+        }
+      </small>
+    </div>
+    @if (creating()) {
+      <div class="reveal">
+        <label for="displayName">Nome de exibição <span>(opcional)</span></label>
+        <input
+          id="displayName"
+          formControlName="displayName"
+          autocomplete="off"
+          aria-describedby="name-help"
+          [attr.aria-invalid]="name.invalid"
+        />
+        <small id="name-help" aria-live="polite" [class.invalid]="name.invalid">
+          {{
+            name.invalid
+              ? 'Reduza o nome para até 60 caracteres.'
+              : 'Use um nome fictício de até 60 caracteres.'
+          }}
+        </small>
+      </div>
+    }
+    <div>
+      <label for="password">Senha</label>
+      <div class="password">
+        <input
+          id="password"
+          formControlName="password"
+          [type]="visible() ? 'text' : 'password'"
+          required
+          [attr.autocomplete]="creating() ? 'new-password' : 'current-password'"
+          [attr.aria-invalid]="passwordError"
+          aria-describedby="password-help"
+        />
+        <button
+          class="icon-button"
+          type="button"
+          [attr.aria-label]="visible() ? 'Ocultar senha' : 'Mostrar senha'"
+          (click)="visible.set(!visible())"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+            @if (visible()) {
+              <path d="m4 4 16 16" />
+            }
+          </svg>
+        </button>
+      </div>
+      <small id="password-help" aria-live="polite" [class.invalid]="passwordError">
+        @if (password.hasError('tooLong')) {
+          A senha ultrapassa 72 bytes. Encurte a senha ou use menos caracteres especiais.
+        } @else if (passwordError && password.hasError('required')) {
+          Informe a senha.
+        } @else {
+          Use pelo menos 12 caracteres.
+        }
+      </small>
+    </div>
+    @if (error()) {
+      <div role="alert" aria-live="polite" class="alert-error">{{ error() }}</div>
+    }
+    <button type="submit" class="btn btn-primary" [disabled]="session.busy()">
+      @if (session.busy()) {
+        <span class="spinner" aria-hidden="true"></span>
+        {{ creating() ? 'Criando conta…' : 'Entrando…' }}
+      } @else {
+        {{ creating() ? 'Criar conta' : 'Entrar' }}
+      }
+    </button>
+  </form>
+</section>
