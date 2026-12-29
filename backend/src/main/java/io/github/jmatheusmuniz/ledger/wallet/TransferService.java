@@ -64,6 +64,11 @@ public class TransferService {
         return new TransferExecution(receipt, false);
     }
 
+    public TransferReceiptView getReceiptForParticipant(UUID transactionId, long participantAccountId) {
+        return repository.findTransferReceiptForParticipant(transactionId, participantAccountId)
+                .orElseThrow(() -> new TransferNotFoundException(transactionId));
+    }
+
     @Transactional
     public TransferResult issueInitialCredit(
             long issuerAccountId,

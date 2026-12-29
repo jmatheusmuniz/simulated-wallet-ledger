@@ -92,6 +92,45 @@ public class WalletRepository {
                 .optional();
     }
 
+    public Optional<TransferReceiptView> findTransferReceiptForParticipant(
+            UUID transactionId,
+            long participantAccountId
+    ) {
+        return jdbc.sql("""
+                select t.id,
+                       coalesce(uf.handle, 'issuer') as from_handle,
+                       uf.display_name as from_display_name,
+                       coalesce(ut.handle, 'issuer') as to_handle,
+                       ut.display_name as to_display_name,
+                       t.amount_cents,
+                       t.description,
+                       ep.balance_after_cents,
+                       t.created_at
+                  from ledger_transaction t
+                  join account af on af.id = t.from_account_id
+                  left join app_user uf on uf.id = af.user_id
+                  join account at on at.id = t.to_account_id
+                  left join app_user ut on ut.id = at.user_id
+                  join ledger_entry ep on ep.transaction_id = t.id and ep.account_id = :participantAccountId
+                 where t.id = :transactionId
+                   and (t.from_account_id = :participantAccountId or t.to_account_id = :participantAccountId)
+                """)
+                .param("transactionId", transactionId)
+                .param("participantAccountId", participantAccountId)
+                .query((rs, rowNum) -> new TransferReceiptView(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("from_handle"),
+                        rs.getString("from_display_name"),
+                        rs.getString("to_handle"),
+                        rs.getString("to_display_name"),
+                        rs.getLong("amount_cents"),
+                        rs.getString("description"),
+                        rs.getLong("balance_after_cents"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()
+                ))
+                .optional();
+    }
+
     public Map<Long, LockedAccount> lockAccountsInOrder(long firstAccountId, long secondAccountId) {
         long minId = Math.min(firstAccountId, secondAccountId);
         long maxId = Math.max(firstAccountId, secondAccountId);

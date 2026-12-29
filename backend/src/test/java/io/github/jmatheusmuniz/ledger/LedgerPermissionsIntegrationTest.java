@@ -135,6 +135,40 @@ class LedgerPermissionsIntegrationTest {
     }
 
     @Test
+    void walletAppCanManageSpringSessionTables() throws SQLException {
+        String primaryId = UUID.randomUUID().toString();
+        String sessionId = UUID.randomUUID().toString();
+        try (Connection conn = openAppConnection();
+             PreparedStatement insertSession = conn.prepareStatement("""
+                     insert into spring_session
+                       (primary_id, session_id, creation_time, last_access_time, max_inactive_interval, expiry_time, principal_name)
+                     values (?, ?, 1, 1, 1800, 1801, 'ana')
+                     """);
+             PreparedStatement updateSession = conn.prepareStatement(
+                     "update spring_session set last_access_time = 2 where primary_id = ?");
+             PreparedStatement insertAttr = conn.prepareStatement("""
+                     insert into spring_session_attributes (session_primary_id, attribute_name, attribute_bytes)
+                     values (?, 'attr', ?)
+                     """);
+             PreparedStatement deleteSession = conn.prepareStatement(
+                     "delete from spring_session where primary_id = ?")) {
+            insertSession.setString(1, primaryId);
+            insertSession.setString(2, sessionId);
+            assertEquals(1, insertSession.executeUpdate());
+
+            insertAttr.setString(1, primaryId);
+            insertAttr.setBytes(2, new byte[]{1, 2, 3});
+            assertEquals(1, insertAttr.executeUpdate());
+
+            updateSession.setString(1, primaryId);
+            assertEquals(1, updateSession.executeUpdate());
+
+            deleteSession.setString(1, primaryId);
+            assertEquals(1, deleteSession.executeUpdate());
+        }
+    }
+
+    @Test
     void walletAppCannotMutateHistoryOrRestrictedColumns() throws SQLException {
         try (Connection conn = openAppConnection();
              Statement stmt = conn.createStatement()) {
