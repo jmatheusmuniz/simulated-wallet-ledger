@@ -1,0 +1,69 @@
+name: Reset Demo Data
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Validate database secret
+        env:
+          NEON_OWNER_DATABASE_URL: ${{ secrets.NEON_OWNER_DATABASE_URL }}
+        run: test -n "$NEON_OWNER_DATABASE_URL" || { echo "Missing NEON_OWNER_DATABASE_URL secret"; exit 1; }
+      - name: Reset demo database and re-apply grants
+        env:
+          NEON_OWNER_DATABASE_URL: ${{ secrets.NEON_OWNER_DATABASE_URL }}
+        run: |
+          command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql "$NEON_OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/reset-demo.sql
+          psql "$NEON_OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/grants.sql
+      - name: Verify public audit summary after reset
+        env:
+          DEMO_BASE_URL: ${{ secrets.DEMO_BASE_URL }}
+        run: |
+          if [ -z "$DEMO_BASE_URL" ]; then
+            echo "DEMO_BASE_URL not configured; skipping HTTP audit check."
+            exit 0
+          fi
+          node --input-type=module -e '
+            const url = `${process.env.DEMO_BASE_URL.replace(/\/+$/, "")}/api/audit/summary`;
+            const deadline = Date.now() + 180_000;
+            let last = "no response";
+            while (Date.now() < deadline) {
+              try {
+                const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+                if (res.ok) {
+                  const data = await res.json();
+                  if (data.healthy === true && data.totalCents === 0 && data.mismatchedAccounts === 0 && data.unbalancedTransactions === 0) {
+                    console.log(JSON.stringify({ ok: true, audit: data }));
+                    process.exit(0);
+                  }
+                  throw new Error(`Audit unhealthy after reset: ${JSON.stringify(data)}`);
+                }
+                last = `HTTP ${res.status}`;
+              } catch (err) {
+                if (err instanceof Error && err.message.startsWith("Audit unhealthy")) throw err;
+                last = err instanceof Error ? err.message : String(err);
+              }
+              await new Promise((r) => setTimeout(r, 3000));
+            }
+            throw new Error(`Timed out verifying ${url} (${last})`);
+          '
