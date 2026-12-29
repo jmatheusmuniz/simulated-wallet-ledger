@@ -6,6 +6,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -25,16 +26,19 @@ public class IdentityService {
     private final IdentityRepository repository;
     private final TransferService transferService;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactionTemplate;
     private final String dummyPasswordHash;
 
     public IdentityService(
             IdentityRepository repository,
             TransferService transferService,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            TransactionTemplate transactionTemplate
     ) {
         this.repository = repository;
         this.transferService = transferService;
         this.passwordEncoder = passwordEncoder;
+        this.transactionTemplate = transactionTemplate;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-timing-guard-password");
     }
 
@@ -44,15 +48,14 @@ public class IdentityService {
         return createFundedCustomer(handle, "Visitante", null);
     }
 
-    @Transactional
     public AuthenticatedUser signUp(String rawHandle, String rawDisplayName, String rawPassword) {
         String handle = normalizeHandle(rawHandle);
         if (!HANDLE_PATTERN.matcher(handle).matches()) {
             throw new InvalidRegistrationException(
                     "Handle must be 3-30 lowercase letters, digits, or underscores");
         }
-        if (handle.startsWith("demo_")) {
-            throw new InvalidRegistrationException("Handle prefix 'demo_' is reserved");
+        if (handle.startsWith("demo_") || "issuer".equals(handle)) {
+            throw new InvalidRegistrationException("Handle prefix 'demo_' and handle 'issuer' are reserved");
         }
         String displayName = normalizeDisplayName(rawDisplayName, handle);
         if (rawPassword == null
@@ -65,7 +68,8 @@ public class IdentityService {
 
         String passwordHash = passwordEncoder.encode(rawPassword);
         try {
-            return createFundedCustomer(handle, displayName, passwordHash);
+            return transactionTemplate.execute(status ->
+                    createFundedCustomer(handle, displayName, passwordHash));
         } catch (DuplicateKeyException ex) {
             throw new DuplicateHandleException(handle);
         }
@@ -74,7 +78,10 @@ public class IdentityService {
     public AuthenticatedUser authenticate(String rawHandle, String rawPassword) {
         String handle = normalizeHandle(rawHandle);
         if (handle.isEmpty() || rawPassword == null || rawPassword.isEmpty()) {
-            passwordEncoder.matches("", dummyPasswordHash);
+            throw new InvalidCredentialsException();
+        }
+        if (rawPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            passwordEncoder.matches("invalid-password-over-limit", dummyPasswordHash);
             throw new InvalidCredentialsException();
         }
 

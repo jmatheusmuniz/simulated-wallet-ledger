@@ -1,5 +1,6 @@
 package io.github.jmatheusmuniz.ledger.security;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -15,12 +16,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 @Configuration
 @EnableWebSecurity
@@ -41,21 +45,40 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
+    // Needed because Boot 4.2 treats MockServletContext as a WAR deployment, skipping server.servlet.session.cookie.*.
     @Bean
-    CookieSerializer cookieSerializer(@Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) {
+    CookieSerializer cookieSerializer(
+            @Value("${server.servlet.session.cookie.name:WALLET_SESSION}") String name,
+            @Value("${server.servlet.session.cookie.http-only:true}") boolean httpOnly,
+            @Value("${server.servlet.session.cookie.same-site:lax}") String sameSite,
+            @Value("${server.servlet.session.cookie.secure:#{null}}") Boolean secureCookie
+    ) {
         DefaultCookieSerializer serializer = new DefaultCookieSerializer();
-        serializer.setCookieName("WALLET_SESSION");
-        serializer.setUseHttpOnlyCookie(true);
-        serializer.setSameSite("Lax");
-        serializer.setUseSecureCookie(secureCookie);
+        serializer.setCookieName(name);
+        serializer.setUseHttpOnlyCookie(httpOnly);
+        if (!sameSite.isBlank()) {
+            String normalized = sameSite.trim().toLowerCase(Locale.ROOT);
+            serializer.setSameSite(Character.toUpperCase(normalized.charAt(0)) + normalized.substring(1));
+        }
+        if (secureCookie != null) {
+            serializer.setUseSecureCookie(secureCookie);
+        }
         return serializer;
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository securityContextRepository)
-            throws Exception {
+    CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository
+    ) throws Exception {
         http
-                .csrf(csrf -> csrf.spa())
+                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
@@ -67,6 +90,7 @@ public class SecurityConfig {
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
                                 "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/demo-sessions", "/api/users", "/api/session").permitAll()
                         .anyRequest().authenticated())

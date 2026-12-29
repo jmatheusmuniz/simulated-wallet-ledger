@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +31,7 @@ public class AuthController {
 
     private final IdentityService identityService;
     private final SecurityContextRepository securityContextRepository;
+    private final CsrfTokenRepository csrfTokenRepository;
     private final RateLimiter rateLimiter;
     private final int authMaxRequests;
     private final int recipientMaxRequests;
@@ -37,12 +39,14 @@ public class AuthController {
     public AuthController(
             IdentityService identityService,
             SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository,
             RateLimiter rateLimiter,
             @Value("${app.rate-limit.auth-max-requests:20}") int authMaxRequests,
             @Value("${app.rate-limit.recipient-max-requests:60}") int recipientMaxRequests
     ) {
         this.identityService = identityService;
         this.securityContextRepository = securityContextRepository;
+        this.csrfTokenRepository = csrfTokenRepository;
         this.rateLimiter = rateLimiter;
         this.authMaxRequests = authMaxRequests;
         this.recipientMaxRequests = recipientMaxRequests;
@@ -92,12 +96,13 @@ public class AuthController {
     }
 
     @DeleteMapping("/session")
-    public ResponseEntity<Void> signOut(HttpServletRequest request) {
+    public ResponseEntity<Void> signOut(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
+        csrfTokenRepository.saveToken(null, request, response);
         return ResponseEntity.noContent().build();
     }
 
@@ -134,6 +139,7 @@ public class AuthController {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
+        csrfTokenRepository.saveToken(null, request, response);
     }
 
     public record SignUpRequest(String handle, String displayName, String password) {
