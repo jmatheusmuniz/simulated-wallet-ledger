@@ -41,12 +41,22 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
   - Pacote `statement/` (`StatementEntryView`, `StatementPage`, `StatementRepository` com duas variantes SQL sem parâmetro nulo para usar `ledger_entry_statement` e timestamp `t.created_at` igual ao comprovante, `StatementService` com paginação por cursor `before` + `limit` 1..100 e fetch `limit + 1`, `StatementController` em `GET /api/statement`).
   - Pacote `audit/` (`AuditSummaryView`, `AuditRepository` com `INSERT ... SELECT` O(N) via `LEFT JOIN` único sobre `ledger_transaction` e verificação de partidas dobradas em paridade com `V2__ledger_invariants.sql`, `AuditService` com `TransactionTemplate` em `ISOLATION_REPEATABLE_READ`, lock single-flight e relógio único `clock.instant()` gravado em `executed_at`, `AuditController` público em `GET /api/audit/summary` expondo apenas totais).
   - Testes: `StatementServiceTest`, `AuditServiceTest`, `StatementAndAuditApiTest` (paginação completa, saldo corrido, isolamento, cache da reconciliação, detecção de saldo corrompido, transação desbalanceada e banco vazio) e `LedgerPermissionsIntegrationTest` (executando `AuditRepository.insertReconciliation(Instant)` como `wallet_app` e bloqueando `UPDATE`/`DELETE` em `reconciliation`).
-- **Etapa 7 concluída** (28/12/2026, branch `feat/angular-base`, PR #8 via `ponytail-task-to-pr`):
+- **Etapa 7 concluída** (28/12/2026, PR #8 mergeado em `0cc949f` + PR #9 mergeado em `dc52014`):
   - Base **Angular 22.3** (standalone, signals, zoneless) + **TypeScript 6.0** + **Vitest 5.0** + `@fontsource-variable/inter` (self-hosted, `inlineCritical: false` em produção para compatibilidade com CSP `default-src 'self'`), proxy `/api` e `/actuator` em `frontend/proxy.conf.json`, e job `frontend` no `.github/workflows/ci.yml` (`actions/setup-node` fixado por SHA, Node 24).
   - Design **Terafox** documentado em `DESIGN.md` e `docs/design-system.svg` (implementado por Codex `gpt-6.3-astra` em `high`): azul-petróleo profundo, ciano suave, laranja quente, ícone SVG próprio (`frontend/public/ledger.svg`, duas páginas espelhadas formando a raposa), marca vetorial no cabeçalho (`frontend/public/brand-wordmark.svg`), paisagem ilustrada com raposa e paralaxe, animações discretas com `prefers-reduced-motion`, ícones SVG inline e simulador interativo de partidas dobradas na entrada.
-  - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `HttpXsrfTokenExtractor`, `establishSession` e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos sem vazar descrição em inglês do `INITIAL_CREDIT`, `placeholder` para rotas da Etapa 8).
-  - Verificação: 49/49 Vitest, build de produção sem avisos (365,62 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular (`Testar agora`, `Sair`, `Criar conta`, `Entrar`, sem erros de console/5xx/403 nem overflow em 1280 e 390 px).
-- **Próximo passo:** Etapa 8 — telas de transferência (dados, revisão e comprovante), extrato paginado completo e página pública de auditoria.
+  - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `HttpXsrfTokenExtractor`, `establishSession` e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos sem vazar descrição em inglês do `INITIAL_CREDIT`).
+  - Verificação: 49/49 Vitest, build de produção sem avisos (365,62 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular.
+- **Etapa 8 concluída** (29/12/2026, branch `feat/stage-8-screens`, PR #10 via `ponytail-task-to-pr`):
+  - `core/`: contratos DTO (`ContactView`, `CreateTransferPayload`, `TransferResponse`, `TransferReceiptView`, `AuditSummary`), parser inteiro `parseBrlToCents` (com `BigInt`, zero ponto flutuante), `formatDateTimePtBr`, `isUuid`, `SessionService.ensureCsrfToken(force)` + `updateBalance`, `TransferService` (CSRF antes de `POST /api/transfers`, `Idempotency-Key`, `Idempotent-Replayed: true`, refresh de CSRF em `403`, mapeamento pt-BR sem vazar inglês), `StatementService.getPage(before, limit)` e `AuditService.getSummary()`.
+  - `shared/`: `entry-list`, `receipt-details` (cópia do UUID + supressão de descrição em inglês do `INITIAL_CREDIT`/`issuer`), `signed-amount` (sinal + `Crédito`/`Débito` + seta), `focus-on-render` e `expired-session`.
+  - `pages/` (design e animações Terafox por Codex `gpt-6.3-astra` em `high`):
+    - `/transferir` (`TransferPage`, `authGuard`): fluxo em 3 passos (`Dados` → `Revisão` → `Comprovante`), bloqueio de autotransferência, atalhos de contato e valor, rotação de `Idempotency-Key` só quando o conteúdo muda (nova tentativa reutiliza a mesma chave) e foco acessível entre etapas.
+    - `/comprovante/:id` (`ReceiptPage`, `authGuard`): valida UUID antes de chamar a API, trata `400`/`404` como não encontrado e exibe direção correta (`Crédito`/`Débito`) + `Crédito inicial` sem descrição em inglês.
+    - `/extrato` (`StatementPage`, `authGuard`): extrato paginado por cursor (`Carregar mais` com deduplicação e retry sem perder linhas já carregadas) e clique/Enter abrindo `/comprovante/:id`.
+    - `/auditoria` (`AuditPage`, **pública**): status de integridade (ícone + texto, nunca só cor), métricas agregadas, aviso do intervalo de 60 s, botão **Atualizar** (mantém snapshot anterior se falhar), nota sobre o relatório da Etapa 10 e CTA contextual.
+    - `HomePage` atualizada para reutilizar `entry-list` com links para `/comprovante/:id`; `pages/placeholder/` removido.
+  - Verificação: 102/102 Vitest (15 arquivos), build de produção sem avisos (402,84 kB raw, zero `<style>`/`<script>` inline), SCSS de componentes abaixo de 4 kB, 28 verificações responsivas (320–1280 px) sem overflow, 87/87 backend (`mvnw verify`) e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy Angular (fluxo completo só por teclado em 1280 px, mobile 390 px e `/auditoria` anônima).
+- **Próximo passo:** Etapa 9 — Dockerfile em etapas, deploy (Neon + Render), migração pelo Actions, teste de fumaça e limpeza semanal.
 
 ## Comandos
 
@@ -177,16 +187,19 @@ frontend/
     app/
       app.config.ts / app.routes.ts / app.ts / app.html / app.scss / app.spec.ts
       core/
-        api.models.ts / auth.guard.ts / money.ts / session.service.ts / statement.service.ts (+ *.spec.ts)
+        api.models.ts / audit.service.ts / auth.guard.ts / money.ts / session.service.ts / statement.service.ts / transfer.service.ts (+ *.spec.ts)
       shared/
-        feedback.ts
+        entry-list.* / expired-session.ts / feedback.ts / focus-on-render.ts / receipt-details.* / signed-amount.*
         landscape/
         simulation-notice/ (+ simulation-notice.spec.ts)
       pages/
+        audit/ (+ audit-page.spec.ts)
         entry/ (+ entry-page.spec.ts)
         home/ (+ home-page.spec.ts)
         login/ (+ login-page.spec.ts)
-        placeholder/
+        receipt/ (+ receipt-page.spec.ts)
+        statement/ (+ statement-page.spec.ts)
+        transfer/ (+ transfer-page.spec.ts)
 .env.example
 .gitattributes
 .gitignore
