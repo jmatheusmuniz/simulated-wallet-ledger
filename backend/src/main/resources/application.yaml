@@ -1,12 +1,12 @@
 server:
-  forward-headers-strategy: framework
+  forward-headers-strategy: native
   servlet:
     session:
       cookie:
         name: WALLET_SESSION
         http-only: true
         same-site: lax
-        secure: ${SESSION_COOKIE_SECURE:false}
+        secure: ${SESSION_COOKIE_SECURE:}
 
 spring:
   application:

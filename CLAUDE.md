@@ -32,11 +32,11 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 - **Etapa 2 concluída** (PR #1 mergeado em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41).
 - **Etapa 3 concluída** (PR #2 mergeado em `83c5c37`): transferência ingênua vs `FOR UPDATE` em ordem de `id` e ADR `docs/decisions/0002-ordered-row-locking.md` (50/50).
 - **Etapa 4 concluída** (PR #3 mergeado em `ac9429f` + PR #4 mergeado em `c16a37b`): `RequestHash`, idempotência no `WalletRepository`/`TransferService`, 3 rodadas de `ponytail-review` (`no findings` na rodada 3), ADR `docs/decisions/0004-idempotency.md` (61/61).
-- **Etapa 5 concluída** (28/12/2026, branch `feat/auth-and-security`, PR #5 via `ponytail-task-to-pr`):
-  - Spring Security `7.2.1` (`csrf.spa()`, `CookieSerializer` `WALLET_SESSION` `HttpOnly` + `SameSite=Lax`, cabeçalhos CSP/`nosniff`/`DENY`/`no-referrer`, erros `application/problem+json`), Spring Session JDBC `4.2.0` (`V3__spring_session.sql`, `AuthenticatedUser` implementa `Principal` para gravar `handle` em `PRINCIPAL_NAME`, `forward-headers-strategy: framework`), seed idempotente `ISSUER` + `ana`/`bruno`/`carla` (`V4__seed_issuer_and_contacts.sql` e `db/seed.sql`), e grants de sessão em `db/grants.sql`.
-  - Pacote `identity/` (`AuthenticatedUser`, `IdentityRepository`, `IdentityService`, `AuthController`), `security/` (`SecurityConfig`, `RateLimiter`, `ApiExceptionHandler`) e API de transferências (`TransferController`, `TransferReceiptView`, `TransferNotFoundException`).
+- **Etapa 5 concluída** (28/12/2026, PR #5 mergeado em `969e2eb` + follow-up PR #6 na branch `fix/stage-5-security-review`):
+  - Spring Security `7.2.1` (`csrf.spa()` com `CsrfTokenRepository` explícito e rotação de `XSRF-TOKEN` em login/cadastro/demo/logout, `DispatcherType.ERROR` liberado, cabeçalhos CSP/`nosniff`/`DENY`/`no-referrer`, erros `application/problem+json`), Spring Session JDBC `4.2.0` (`V3__spring_session.sql`, `AuthenticatedUser` implementa `Principal` para gravar `handle` em `PRINCIPAL_NAME`, `WALLET_SESSION` via `CookieSerializer` lendo `server.servlet.session.cookie.*` com `secure: ${SESSION_COOKIE_SECURE:}` anulável para herdar `request.isSecure()` (necessário também em MockMvc porque o Boot 4.2 trata `MockServletContext` como WAR), `forward-headers-strategy: native`), seed idempotente `ISSUER` + `ana`/`bruno`/`carla` em `V4__seed_issuer_and_contacts.sql` (fonte única, `db/seed.sql` removido), e grants de sessão em `db/grants.sql`.
+  - Pacote `identity/` (`AuthenticatedUser`, `IdentityRepository`, `IdentityService` com `TransactionTemplate` só após BCrypt, reserva de `demo_` e `issuer`, limite UTF-8 de 72 bytes também no login, `AuthController`), `security/` (`SecurityConfig`, `RateLimiter`, `ApiExceptionHandler`) e API de transferências (`TransferController`, `TransferReceiptView`, `TransferNotFoundException`).
   - Endpoints: `GET /api/csrf`, `POST /api/demo-sessions`, `POST /api/users`, `POST /api/session`, `DELETE /api/session`, `GET /api/me`, `GET /api/contacts`, `GET /api/recipients/{handle}`, `POST /api/transfers`, `GET /api/transfers/{id}` (retorna `404` para terceiros e nunca expõe o saldo da contraparte).
-  - Testes: `RateLimiterTest`, `AuthAndAccessApiTest`, `HealthEndpointTest` e `LedgerPermissionsIntegrationTest` (cobrindo `spring_session`).
+  - Testes: `RateLimiterTest`, `AuthAndAccessApiTest` (cobrindo `X-Forwarded-For` falsificado, `Secure` automático, `changeSessionId()`, handles reservados, fronteira de 72 bytes e limpeza de `XSRF-TOKEN`), `HealthEndpointTest` e `LedgerPermissionsIntegrationTest` (cobrindo `spring_session`).
 - **Próximo passo:** Etapa 6 — extrato paginado (`GET /api/statement?before={id}&limit=20`), rotina de reconciliação e resumo público de auditoria (`GET /api/audit/summary`).
 
 ## Comandos
@@ -55,7 +55,7 @@ Na raiz (PostgreSQL 18 local):
 - Validar config: `docker compose config`
 - **Nota Postgres 18:** o volume da imagem oficial `postgres:18` deve ser montado em `/var/lib/postgresql` (não `/var/lib/postgresql/data`).
 - **Nota Testcontainers 2.0:** use `testcontainers-postgresql` e `org.testcontainers.postgresql.PostgreSQLContainer` (sem genérico `<?>`).
-- **Nota produção:** defina `SESSION_COOKIE_SECURE=true` atrás de HTTPS no Render.
+- **Nota produção:** com `server.servlet.session.cookie.secure: ${SESSION_COOKIE_SECURE:}` vazio, o cookie `WALLET_SESSION` herda `request.isSecure()` automaticamente atrás de HTTPS; defina `SESSION_COOKIE_SECURE=true` se quiser forçar `Secure` sempre. Com `forward-headers-strategy: native`, confirme a faixa de proxy confiável do Render antes do deploy.
 
 Se um terminal antigo ainda resolver `java` para JDK 17, defina `JAVA_HOME` para o Temurin 25 antes de rodar o Maven Wrapper:
 
@@ -130,7 +130,6 @@ backend/
       TransferServiceTest.java
 db/
   grants.sql
-  seed.sql
 docs/
   decisions/
     0002-ordered-row-locking.md

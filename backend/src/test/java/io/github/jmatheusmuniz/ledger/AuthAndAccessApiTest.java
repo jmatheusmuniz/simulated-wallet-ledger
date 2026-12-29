@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -15,8 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -56,7 +56,8 @@ class AuthAndAccessApiTest {
                          app_user, account, ledger_transaction, ledger_entry,
                          idempotency_key, reconciliation restart identity
                 """).update();
-        String seedSql = Files.readString(Path.of("../db/seed.sql"));
+        String seedSql = new ClassPathResource("db/migration/V4__seed_issuer_and_contacts.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
         jdbc.sql(seedSql).update();
     }
 
@@ -93,7 +94,9 @@ class AuthAndAccessApiTest {
         Cookie sessionCookie = response.getCookie("WALLET_SESSION");
         assertNotNull(sessionCookie);
         assertTrue(sessionCookie.isHttpOnly());
+        assertFalse(sessionCookie.getSecure());
         assertEquals("Lax", sessionCookie.getAttribute("SameSite"));
+        assertXsrfCookieCleared(response);
         assertEquals(1L, jdbc.sql("select count(*) from spring_session").query(Long.class).single());
 
         mockMvc.perform(get("/api/me").cookie(sessionCookie))
@@ -149,10 +152,12 @@ class AuthAndAccessApiTest {
 
         Cookie aliceSession = signUp.getResponse().getCookie("WALLET_SESSION");
         assertNotNull(aliceSession);
+        assertXsrfCookieCleared(signUp.getResponse());
 
+        SessionCookies dupCsrf = fetchCsrf(ip, null);
         mockMvc.perform(post("/api/users")
-                        .cookie(csrf.xsrfCookie())
-                        .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                        .cookie(dupCsrf.xsrfCookie())
+                        .header("X-XSRF-TOKEN", dupCsrf.xsrfCookie().getValue())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"handle\":\"alice\",\"displayName\":\"Alice2\",\"password\":\"correct-horse-12\"}")
                         .with(req -> {
@@ -162,10 +167,12 @@ class AuthAndAccessApiTest {
                 .andExpect(status().isConflict());
 
         SessionCookies logoutCsrf = fetchCsrf(ip, aliceSession);
-        mockMvc.perform(delete("/api/session")
+        MvcResult signOut = mockMvc.perform(delete("/api/session")
                         .cookie(aliceSession, logoutCsrf.xsrfCookie())
                         .header("X-XSRF-TOKEN", logoutCsrf.xsrfCookie().getValue()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andReturn();
+        assertXsrfCookieCleared(signOut.getResponse());
 
         mockMvc.perform(get("/api/me").cookie(aliceSession))
                 .andExpect(status().isUnauthorized());
@@ -206,6 +213,116 @@ class AuthAndAccessApiTest {
         Cookie newSession = signIn.getResponse().getCookie("WALLET_SESSION");
         assertNotNull(newSession);
         assertNotEquals(aliceSession.getValue(), newSession.getValue());
+        assertXsrfCookieCleared(signIn.getResponse());
+    }
+
+    @Test
+    void rotatesActiveSessionIdAndRejectsReservedHandlesAndOverlongPasswords() throws Exception {
+        String ip = nextIp();
+        SessionCookies csrf = fetchCsrf(ip, null);
+
+        for (String reserved : new String[]{"demo_attacker", "issuer"}) {
+            mockMvc.perform(post("/api/users")
+                            .cookie(csrf.xsrfCookie())
+                            .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"handle\":\"%s\",\"displayName\":\"Bad\",\"password\":\"valid-secret-12\"}"
+                                    .formatted(reserved))
+                            .with(req -> {
+                                req.setRemoteAddr(ip);
+                                return req;
+                            }))
+                    .andExpect(status().isBadRequest());
+        }
+
+        String exact72 = "a".repeat(72);
+        String over72 = exact72 + "x";
+
+        mockMvc.perform(post("/api/users")
+                        .cookie(csrf.xsrfCookie())
+                        .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handle\":\"boundary\",\"displayName\":\"Boundary\",\"password\":\"%s\"}"
+                                .formatted(over72))
+                        .with(req -> {
+                            req.setRemoteAddr(ip);
+                            return req;
+                        }))
+                .andExpect(status().isBadRequest());
+
+        MvcResult signUp = mockMvc.perform(post("/api/users")
+                        .cookie(csrf.xsrfCookie())
+                        .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handle\":\"boundary\",\"displayName\":\"Boundary\",\"password\":\"%s\"}"
+                                .formatted(exact72))
+                        .with(req -> {
+                            req.setRemoteAddr(ip);
+                            return req;
+                        }))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Cookie initialSession = signUp.getResponse().getCookie("WALLET_SESSION");
+        assertNotNull(initialSession);
+        assertXsrfCookieCleared(signUp.getResponse());
+
+        String signInIp = nextIp();
+        SessionCookies signInCsrf = fetchCsrf(signInIp, initialSession);
+        mockMvc.perform(post("/api/session")
+                        .cookie(initialSession, signInCsrf.xsrfCookie())
+                        .header("X-XSRF-TOKEN", signInCsrf.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handle\":\"boundary\",\"password\":\"%s\"}".formatted(over72))
+                        .with(req -> {
+                            req.setRemoteAddr(signInIp);
+                            return req;
+                        }))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Invalid credentials"));
+
+        MvcResult rotated = mockMvc.perform(post("/api/session")
+                        .cookie(initialSession, signInCsrf.xsrfCookie())
+                        .header("X-XSRF-TOKEN", signInCsrf.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handle\":\"boundary\",\"password\":\"%s\"}".formatted(exact72))
+                        .with(req -> {
+                            req.setRemoteAddr(signInIp);
+                            return req;
+                        }))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.handle").value("boundary"))
+                .andReturn();
+
+        Cookie rotatedSession = rotated.getResponse().getCookie("WALLET_SESSION");
+        assertNotNull(rotatedSession);
+        assertNotEquals(initialSession.getValue(), rotatedSession.getValue());
+        assertXsrfCookieCleared(rotated.getResponse());
+
+        mockMvc.perform(get("/api/me").cookie(initialSession))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/me").cookie(rotatedSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.handle").value("boundary"));
+    }
+
+    @Test
+    void setsSecureCookieFlagAutomaticallyFromRequestScheme() throws Exception {
+        String ip = nextIp();
+        SessionCookies csrf = fetchCsrf(ip, null);
+
+        MvcResult httpsResult = mockMvc.perform(post("/api/demo-sessions")
+                        .cookie(csrf.xsrfCookie())
+                        .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                        .with(req -> {
+                            req.setRemoteAddr(ip);
+                            req.setSecure(true);
+                            return req;
+                        }))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Cookie secureCookie = httpsResult.getResponse().getCookie("WALLET_SESSION");
+        assertNotNull(secureCookie);
+        assertTrue(secureCookie.getSecure());
     }
 
     @Test
@@ -297,9 +414,11 @@ class AuthAndAccessApiTest {
         SessionCookies csrf = fetchCsrf(ip, null);
 
         for (int i = 0; i < 5; i++) {
+            int spoofedOctet = 10 + i;
             mockMvc.perform(post("/api/demo-sessions")
                             .cookie(csrf.xsrfCookie())
                             .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                            .header("X-Forwarded-For", "203.0.113." + spoofedOctet)
                             .with(req -> {
                                 req.setRemoteAddr(ip);
                                 return req;
@@ -310,12 +429,20 @@ class AuthAndAccessApiTest {
         mockMvc.perform(post("/api/demo-sessions")
                         .cookie(csrf.xsrfCookie())
                         .header("X-XSRF-TOKEN", csrf.xsrfCookie().getValue())
+                        .header("X-Forwarded-For", "203.0.113.99")
                         .with(req -> {
                             req.setRemoteAddr(ip);
                             return req;
                         }))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, org.hamcrest.Matchers.containsString("application/problem+json")));
+    }
+
+    private void assertXsrfCookieCleared(MockHttpServletResponse response) {
+        Cookie xsrfCookie = response.getCookie("XSRF-TOKEN");
+        assertNotNull(xsrfCookie);
+        assertEquals(0, xsrfCookie.getMaxAge());
+        assertTrue(xsrfCookie.getValue() == null || xsrfCookie.getValue().isEmpty());
     }
 
     private Cookie signUpUser(String handle, String displayName, String password) throws Exception {
