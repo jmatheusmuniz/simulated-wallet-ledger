@@ -1,5 +1,6 @@
 package io.github.jmatheusmuniz.ledger.security;
 
+import io.github.jmatheusmuniz.ledger.web.SpaIndexController;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -87,10 +88,30 @@ public class SecurityConfig {
                         .contentTypeOptions(Customizer.withDefaults())
                         .frameOptions(frame -> frame.deny())
                         .referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
-                        .contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")))
+                        .addHeaderWriter((request, response) -> {
+                            Object attr = request.getAttribute(SpaIndexController.CSP_NONCE_ATTRIBUTE);
+                            String policy = (attr instanceof String nonce && !nonce.isBlank())
+                                    ? "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-" + nonce
+                                    + "'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+                                    : "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+                            response.setHeader("Content-Security-Policy", policy);
+                        }))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/",
+                                "/index.html",
+                                "/entrar",
+                                "/inicio",
+                                "/transferir",
+                                "/extrato",
+                                "/auditoria",
+                                "/comprovante/*",
+                                "/ledger.svg",
+                                "/brand-wordmark.svg",
+                                "/*.js",
+                                "/*.css",
+                                "/media/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/csrf", "/api/audit/summary").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/demo-sessions", "/api/users", "/api/session").permitAll()
                         .anyRequest().authenticated())

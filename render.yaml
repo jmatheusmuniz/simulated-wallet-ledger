@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: simulated-wallet-ledger
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    autoDeploy: false
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_FLYWAY_ENABLED
+        value: "false"
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE
+        value: "5"
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false

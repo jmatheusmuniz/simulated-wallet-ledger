@@ -1,0 +1,72 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Validate required secrets
+        env:
+          NEON_OWNER_DATABASE_URL: ${{ secrets.NEON_OWNER_DATABASE_URL }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          DEMO_BASE_URL: ${{ secrets.DEMO_BASE_URL }}
+        run: |
+          test -n "$NEON_OWNER_DATABASE_URL" || { echo "Missing NEON_OWNER_DATABASE_URL secret"; exit 1; }
+          test -n "$RENDER_DEPLOY_HOOK_URL" || { echo "Missing RENDER_DEPLOY_HOOK_URL secret"; exit 1; }
+          test -n "$DEMO_BASE_URL" || { echo "Missing DEMO_BASE_URL secret"; exit 1; }
+      - name: Parse Neon owner URL for Flyway
+        id: pg
+        env:
+          NEON_OWNER_DATABASE_URL: ${{ secrets.NEON_OWNER_DATABASE_URL }}
+        run: node scripts/parse-pg-url.mjs
+      - name: Run Flyway migrations as owner
+        env:
+          JDBC_URL: ${{ steps.pg.outputs.jdbc_url }}
+          PG_USER: ${{ steps.pg.outputs.user }}
+          PG_PASSWORD: ${{ steps.pg.outputs.password }}
+        run: |
+          ./backend/mvnw --batch-mode --no-transfer-progress -f backend/pom.xml flyway:migrate \
+            -Dflyway.url="$JDBC_URL" \
+            -Dflyway.user="$PG_USER" \
+            -Dflyway.password="$PG_PASSWORD"
+      - name: Re-apply least-privilege runtime grants
+        env:
+          NEON_OWNER_DATABASE_URL: ${{ secrets.NEON_OWNER_DATABASE_URL }}
+        run: |
+          command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql "$NEON_OWNER_DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f db/grants.sql
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+      - name: Run production smoke test
+        env:
+          DEMO_BASE_URL: ${{ secrets.DEMO_BASE_URL }}
+          EXPECTED_REVISION: ${{ github.sha }}
+          SMOKE_WAIT_SECONDS: "480"
+        run: node scripts/smoke-test.mjs "$DEMO_BASE_URL"
