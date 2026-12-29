@@ -1,0 +1,63 @@
+<section class="page-stack" [attr.aria-busy]="loading() || loadingMore()">
+  <header class="page-heading">
+    <div>
+      <h1>Extrato completo</h1>
+      @if (balance() !== null) {
+        <p class="tabular-nums">
+          Saldo atual <strong>{{ formatFictitiousBrl(balance()!) }}</strong>
+        </p>
+      }
+    </div>
+    <a class="btn btn-primary" routerLink="/transferir"
+      >Transferir
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 8h16m-4-4 4 4-4 4m4 4H4m4 4-4-4 4-4" /></svg
+    ></a>
+  </header>
+  <div class="surface-card">
+    @if (loading()) {
+      <div class="page-loading" role="status">
+        <span class="sr-only">Carregando extrato…</span>
+        @for (row of [1, 2, 3]; track row) {
+          <span class="skeleton"></span>
+        }
+      </div>
+    } @else {
+      @if (entries().length) {
+        <app-entry-list [entries]="entries()" [focusIndex]="firstNewIndex" />
+        <span class="sr-only tabular-nums" role="status" aria-live="polite"
+          >{{ entries().length }}
+          {{ entries().length === 1 ? 'lançamento exibido' : 'lançamentos exibidos' }}.</span
+        >
+      } @else if (!error()) {
+        <h2 role="status">Nenhum lançamento encontrado</h2>
+      }
+      @if (error()) {
+        <div class="alert-error" role="alert" aria-live="polite" tabindex="-1" appFocusOnRender>
+          {{ error() }}
+          <button type="button" class="text-link" (click)="load(entries().length > 0)">
+            Tentar de novo
+          </button>
+        </div>
+      } @else if (entries().length) {
+        <footer>
+          @if (hasMore()) {
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="loadingMore()"
+              (click)="load(true)"
+            >
+              @if (loadingMore()) {
+                <span class="spinner" aria-hidden="true"></span>
+              }
+              Carregar mais
+            </button>
+          } @else {
+            <span>Fim do extrato.</span>
+          }
+        </footer>
+      }
+    }
+  </div>
+</section>

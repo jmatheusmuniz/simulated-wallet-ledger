@@ -1,0 +1,35 @@
+header p {
+  margin-top: 12px;
+  color: var(--color-muted);
+}
+strong {
+  display: inline-block;
+  color: var(--color-ink);
+  margin-left: 4px;
+  font-weight: 600;
+}
+.surface-card {
+  overflow: hidden;
+}
+footer,
+h2 {
+  text-align: center;
+  padding: 24px;
+}
+footer {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+.alert-error {
+  margin: 16px;
+}
+@media (max-width: 600px) {
+  header p strong {
+    display: block;
+    margin: 4px 0 0;
+  }
+  .btn {
+    width: 100%;
+  }
+}
