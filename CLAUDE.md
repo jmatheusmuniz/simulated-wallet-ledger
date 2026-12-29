@@ -32,12 +32,16 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 - **Etapa 2 concluída** (PR #1 mergeado em `2bbf625`): JDBC, Flyway `12.11.0`, Testcontainers `2.0.5`, `V1__ledger.sql`, `V2__ledger_invariants.sql`, `db/grants.sql` e testes de schema/permissões (41/41).
 - **Etapa 3 concluída** (PR #2 mergeado em `83c5c37`): transferência ingênua vs `FOR UPDATE` em ordem de `id` e ADR `docs/decisions/0002-ordered-row-locking.md` (50/50).
 - **Etapa 4 concluída** (PR #3 mergeado em `ac9429f` + PR #4 mergeado em `c16a37b`): `RequestHash`, idempotência no `WalletRepository`/`TransferService`, 3 rodadas de `ponytail-review` (`no findings` na rodada 3), ADR `docs/decisions/0004-idempotency.md` (61/61).
-- **Etapa 5 concluída** (28/12/2026, PR #5 mergeado em `969e2eb` + follow-up PR #6 na branch `fix/stage-5-security-review`):
+- **Etapa 5 concluída** (28/12/2026, PR #5 mergeado em `969e2eb` + PR #6 mergeado em `dc947f4` com `ponytail-review (round 2): no findings`):
   - Spring Security `7.2.1` (`csrf.spa()` com `CsrfTokenRepository` explícito e rotação de `XSRF-TOKEN` em login/cadastro/demo/logout, `DispatcherType.ERROR` liberado, cabeçalhos CSP/`nosniff`/`DENY`/`no-referrer`, erros `application/problem+json`), Spring Session JDBC `4.2.0` (`V3__spring_session.sql`, `AuthenticatedUser` implementa `Principal` para gravar `handle` em `PRINCIPAL_NAME`, `WALLET_SESSION` via `CookieSerializer` lendo `server.servlet.session.cookie.*` com `secure: ${SESSION_COOKIE_SECURE:}` anulável para herdar `request.isSecure()` (necessário também em MockMvc porque o Boot 4.2 trata `MockServletContext` como WAR), `forward-headers-strategy: native`), seed idempotente `ISSUER` + `ana`/`bruno`/`carla` em `V4__seed_issuer_and_contacts.sql` (fonte única, `db/seed.sql` removido), e grants de sessão em `db/grants.sql`.
   - Pacote `identity/` (`AuthenticatedUser`, `IdentityRepository`, `IdentityService` com `TransactionTemplate` só após BCrypt, reserva de `demo_` e `issuer`, limite UTF-8 de 72 bytes também no login, `AuthController`), `security/` (`SecurityConfig`, `RateLimiter`, `ApiExceptionHandler`) e API de transferências (`TransferController`, `TransferReceiptView`, `TransferNotFoundException`).
   - Endpoints: `GET /api/csrf`, `POST /api/demo-sessions`, `POST /api/users`, `POST /api/session`, `DELETE /api/session`, `GET /api/me`, `GET /api/contacts`, `GET /api/recipients/{handle}`, `POST /api/transfers`, `GET /api/transfers/{id}` (retorna `404` para terceiros e nunca expõe o saldo da contraparte).
   - Testes: `RateLimiterTest`, `AuthAndAccessApiTest` (cobrindo `X-Forwarded-For` falsificado, `Secure` automático, `changeSessionId()`, handles reservados, fronteira de 72 bytes e limpeza de `XSRF-TOKEN`), `HealthEndpointTest` e `LedgerPermissionsIntegrationTest` (cobrindo `spring_session`).
-- **Próximo passo:** Etapa 6 — extrato paginado (`GET /api/statement?before={id}&limit=20`), rotina de reconciliação e resumo público de auditoria (`GET /api/audit/summary`).
+- **Etapa 6 concluída** (28/12/2026, branch `feat/statement-and-audit`, PR #7 via `ponytail-task-to-pr`):
+  - Pacote `statement/` (`StatementEntryView`, `StatementPage`, `StatementRepository` com duas variantes SQL sem parâmetro nulo para usar `ledger_entry_statement`, `StatementService` com paginação por cursor `before` + `limit` 1..100 e fetch `limit + 1`, `StatementController` em `GET /api/statement`).
+  - Pacote `audit/` (`AuditSummaryView`, `AuditRepository` com `INSERT ... SELECT` O(N) via `LEFT JOIN` e verificação de partidas dobradas em paridade com `V2__ledger_invariants.sql`, `AuditService` com `TransactionTemplate` em `ISOLATION_REPEATABLE_READ` e lock single-flight + cooldown `app.audit.reconciliation-min-interval-seconds`, `AuditController` público em `GET /api/audit/summary` expondo apenas totais).
+  - Testes: `StatementServiceTest`, `AuditServiceTest`, `StatementAndAuditApiTest` (paginação completa, saldo corrido, isolamento, cache da reconciliação, detecção de saldo corrompido, transação desbalanceada com triggers desabilitados só dentro da transação de teste e banco vazio) e `LedgerPermissionsIntegrationTest` (executando `AuditRepository.insertReconciliation()` como `wallet_app` e bloqueando `UPDATE`/`DELETE` em `reconciliation`).
+- **Próximo passo:** Etapa 7 — base do Angular 22 + Angular Material + Vitest (aviso de simulação, tela de entrada e início com saldo fictício).
 
 ## Comandos
 
@@ -77,6 +81,11 @@ backend/
   pom.xml
   src/main/java/io/github/jmatheusmuniz/ledger/
     SimulatedWalletLedgerApplication.java
+    audit/
+      AuditController.java
+      AuditRepository.java
+      AuditService.java
+      AuditSummaryView.java
     identity/
       AuthController.java
       AuthenticatedUser.java
@@ -91,6 +100,12 @@ backend/
       RateLimitExceededException.java
       RateLimiter.java
       SecurityConfig.java
+    statement/
+      StatementController.java
+      StatementEntryView.java
+      StatementPage.java
+      StatementRepository.java
+      StatementService.java
     wallet/
       AccountNotFoundException.java
       IdempotencyConflictException.java
@@ -117,9 +132,14 @@ backend/
     HealthEndpointTest.java
     LedgerPermissionsIntegrationTest.java
     LedgerSchemaIntegrationTest.java
+    StatementAndAuditApiTest.java
     TestcontainersConfiguration.java
+    audit/
+      AuditServiceTest.java
     security/
       RateLimiterTest.java
+    statement/
+      StatementServiceTest.java
     wallet/
       IdempotencyIntegrationTest.java
       MoneyTest.java
@@ -146,7 +166,6 @@ LICENSE
 Prevista nas próximas etapas:
 
 ```
-backend/       statement, audit
 frontend/      Angular 22 + Angular Material + Vitest
 docs/          demais ADRs e diagramas
 Dockerfile

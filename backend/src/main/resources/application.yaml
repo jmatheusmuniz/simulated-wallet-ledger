@@ -30,6 +30,8 @@ spring:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
 
 app:
+  audit:
+    reconciliation-min-interval-seconds: ${APP_AUDIT_RECONCILIATION_MIN_INTERVAL_SECONDS:60}
   rate-limit:
     window-seconds: ${APP_RATE_LIMIT_WINDOW_SECONDS:60}
     auth-max-requests: ${APP_RATE_LIMIT_AUTH_MAX_REQUESTS:20}
