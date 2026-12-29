@@ -17,7 +17,7 @@ describe('HomePage', () => {
     counterpartyDisplayName: null,
     amountCents: 100000,
     balanceAfterCents: 100000,
-    description: null,
+    description: 'Initial fictitious credit',
     createdAt: '2026-12-28T12:30:00',
   };
   function setup(items: StatementEntry[] = []) {
@@ -65,6 +65,7 @@ describe('HomePage', () => {
     fixture.detectChanges();
     await loaded();
     expect(root.textContent).not.toContain('Conta de demonstração');
+    expect(root.textContent).not.toContain('Initial fictitious credit');
     for (const text of [
       'Crédito inicial',
       '+ R$ 1.000,00',

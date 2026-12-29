@@ -73,4 +73,27 @@ describe('App', () => {
     expect(root.querySelector('.confirmation')?.textContent).toContain('Sessão encerrada');
     expect(navigate).toHaveBeenCalledWith(['/']);
   });
+
+  it('clears stale signOutFailed after signing back in so later expiry hides the banner', async () => {
+    const { fixture, session, root } = setup();
+    const user = { handle: 'ceu', displayName: 'Céu', balanceCents: 0, demo: false };
+    session.user.set(user);
+    vi.spyOn(session, 'signOut').mockImplementationOnce(async () => {
+      session.user.set(null);
+      throw new Error();
+    });
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('header button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')).toBeTruthy();
+
+    session.user.set(user);
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')).toBeNull();
+
+    session.user.set(null);
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')).toBeNull();
+  });
 });
