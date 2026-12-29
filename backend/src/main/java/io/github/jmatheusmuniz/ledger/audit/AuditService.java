@@ -47,15 +47,6 @@ public class AuditService {
         this.minInterval = minInterval;
     }
 
-    public AuditSummaryView runReconciliation() {
-        reconciliationLock.lock();
-        try {
-            return executeReconciliation();
-        } finally {
-            reconciliationLock.unlock();
-        }
-    }
-
     public AuditSummaryView getSummary() {
         Optional<AuditSummaryView> latest = repository.findLatest();
         if (latest.isPresent() && !isStale(latest.get())) {
@@ -82,7 +73,8 @@ public class AuditService {
     }
 
     private AuditSummaryView executeReconciliation() {
-        return Objects.requireNonNull(repeatableReadTx.execute(status -> repository.insertReconciliation()));
+        return Objects.requireNonNull(repeatableReadTx.execute(
+                status -> repository.insertReconciliation(clock.instant())));
     }
 
     private boolean isStale(AuditSummaryView summary) {

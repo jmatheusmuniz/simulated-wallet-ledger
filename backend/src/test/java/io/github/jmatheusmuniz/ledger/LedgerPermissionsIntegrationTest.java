@@ -20,6 +20,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -138,7 +139,7 @@ class LedgerPermissionsIntegrationTest {
 
             AuditRepository auditRepository = new AuditRepository(
                     JdbcClient.create(new SingleConnectionDataSource(conn, true)));
-            AuditSummaryView snapshot = auditRepository.insertReconciliation();
+            AuditSummaryView snapshot = auditRepository.insertReconciliation(Instant.now());
             assertTrue(snapshot.healthy());
             assertEquals(2, snapshot.accounts());
             assertEquals(1L, snapshot.transactions());

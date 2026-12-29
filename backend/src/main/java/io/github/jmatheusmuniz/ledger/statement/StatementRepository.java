@@ -26,7 +26,7 @@ public class StatementRepository {
                    e.amount_cents,
                    e.balance_after_cents,
                    t.description,
-                   e.created_at
+                   t.created_at
               from ledger_entry e
               join ledger_transaction t on t.id = e.transaction_id
               join account af on af.id = t.from_account_id

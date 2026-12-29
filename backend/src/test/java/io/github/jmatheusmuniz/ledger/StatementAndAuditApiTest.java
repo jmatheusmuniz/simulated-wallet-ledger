@@ -97,8 +97,8 @@ class StatementAndAuditApiTest {
         sendTransfer(alice, "bob", 10_000, "transfer-1");
         sendTransfer(bob, "alice", 2_500, "transfer-2");
         sendTransfer(alice, "bob", 5_000, "transfer-3");
-        sendTransfer(bob, "alice", 1_000, "transfer-4");
-        sendTransfer(alice, "bob", 3_000, "transfer-5");
+        JsonNode incomingReceipt = sendTransfer(bob, "alice", 1_000, "transfer-4");
+        JsonNode outgoingReceipt = sendTransfer(alice, "bob", 3_000, "transfer-5");
 
         List<JsonNode> collected = new ArrayList<>();
         Set<Long> seenIds = new HashSet<>();
@@ -139,6 +139,22 @@ class StatementAndAuditApiTest {
                     newer.get("balanceAfterCents").asLong()
             );
         }
+
+        JsonNode outgoing = collected.getFirst();
+        assertEquals("TRANSFER", outgoing.get("kind").asString());
+        assertEquals("bob", outgoing.get("counterpartyHandle").asString());
+        assertEquals("Bob", outgoing.get("counterpartyDisplayName").asString());
+        assertEquals(-3_000L, outgoing.get("amountCents").asLong());
+        assertEquals("transfer-5", outgoing.get("description").asString());
+        assertEquals(outgoingReceipt.get("createdAt").asString(), outgoing.get("createdAt").asString());
+
+        JsonNode incoming = collected.get(1);
+        assertEquals("TRANSFER", incoming.get("kind").asString());
+        assertEquals("bob", incoming.get("counterpartyHandle").asString());
+        assertEquals("Bob", incoming.get("counterpartyDisplayName").asString());
+        assertEquals(1_000L, incoming.get("amountCents").asLong());
+        assertEquals("transfer-4", incoming.get("description").asString());
+        assertEquals(incomingReceipt.get("createdAt").asString(), incoming.get("createdAt").asString());
 
         JsonNode oldest = collected.getLast();
         assertEquals("INITIAL_CREDIT", oldest.get("kind").asString());
@@ -197,12 +213,6 @@ class StatementAndAuditApiTest {
                  where user_id = (select id from app_user where handle = 'ana')
                 """).update();
 
-        AuditSummaryView snapshot = auditService.runReconciliation();
-        assertFalse(snapshot.healthy());
-        assertEquals(1, snapshot.mismatchedAccounts());
-        assertEquals(0, snapshot.unbalancedTransactions());
-        assertEquals(500L, snapshot.totalCents());
-
         mockMvc.perform(get("/api/audit/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.healthy").value(false))
@@ -247,12 +257,6 @@ class StatementAndAuditApiTest {
             jdbc.sql("alter table ledger_transaction enable trigger transaction_balanced").update();
         });
 
-        AuditSummaryView snapshot = auditService.runReconciliation();
-        assertFalse(snapshot.healthy());
-        assertEquals(0, snapshot.mismatchedAccounts());
-        assertEquals(1, snapshot.unbalancedTransactions());
-        assertEquals(250L, snapshot.totalCents());
-
         mockMvc.perform(get("/api/audit/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.healthy").value(false))
@@ -269,7 +273,7 @@ class StatementAndAuditApiTest {
                          idempotency_key, reconciliation restart identity
                 """).update();
 
-        AuditSummaryView snapshot = auditService.runReconciliation();
+        AuditSummaryView snapshot = auditService.getSummary();
         assertTrue(snapshot.healthy());
         assertEquals(0, snapshot.accounts());
         assertEquals(0L, snapshot.transactions());
@@ -298,16 +302,18 @@ class StatementAndAuditApiTest {
         return cookie;
     }
 
-    private void sendTransfer(Cookie session, String toHandle, long amountCents, String description) throws Exception {
+    private JsonNode sendTransfer(Cookie session, String toHandle, long amountCents, String description) throws Exception {
         Cookie xsrf = fetchCsrf(nextIp(), session);
-        mockMvc.perform(post("/api/transfers")
+        MvcResult result = mockMvc.perform(post("/api/transfers")
                         .cookie(session, xsrf)
                         .header("X-XSRF-TOKEN", xsrf.getValue())
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"toHandle\":\"%s\",\"amountCents\":%d,\"description\":\"%s\"}"
                                 .formatted(toHandle, amountCents, description)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString());
     }
 
     private Cookie fetchCsrf(String ip, Cookie existingSession) throws Exception {
