@@ -46,17 +46,17 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
   - Design **Terafox** documentado em `DESIGN.md` e `docs/design-system.svg` (implementado por Codex `gpt-6.3-astra` em `high`): azul-petróleo profundo, ciano suave, laranja quente, ícone SVG próprio (`frontend/public/ledger.svg`, duas páginas espelhadas formando a raposa), marca vetorial no cabeçalho (`frontend/public/brand-wordmark.svg`), paisagem ilustrada com raposa e paralaxe, animações discretas com `prefers-reduced-motion`, ícones SVG inline e simulador interativo de partidas dobradas na entrada.
   - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `HttpXsrfTokenExtractor`, `establishSession` e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos sem vazar descrição em inglês do `INITIAL_CREDIT`).
   - Verificação: 49/49 Vitest, build de produção sem avisos (365,62 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular.
-- **Etapa 8 concluída** (29/12/2026, branch `feat/stage-8-screens`, PR #10 via `ponytail-task-to-pr`):
-  - `core/`: contratos DTO (`ContactView`, `CreateTransferPayload`, `TransferResponse`, `TransferReceiptView`, `AuditSummary`), parser inteiro `parseBrlToCents` (com `BigInt`, zero ponto flutuante), `formatDateTimePtBr`, `isUuid`, `SessionService.ensureCsrfToken(force)` + `updateBalance`, `TransferService` (CSRF antes de `POST /api/transfers`, `Idempotency-Key`, `Idempotent-Replayed: true`, refresh de CSRF em `403`, mapeamento pt-BR sem vazar inglês), `StatementService.getPage(before, limit)` e `AuditService.getSummary()`.
-  - `shared/`: `entry-list`, `receipt-details` (cópia do UUID + supressão de descrição em inglês do `INITIAL_CREDIT`/`issuer`), `signed-amount` (sinal + `Crédito`/`Débito` + seta), `focus-on-render` e `expired-session`.
-  - `pages/` (design e animações Terafox por Codex `gpt-6.3-astra` em `high`):
-    - `/transferir` (`TransferPage`, `authGuard`): fluxo em 3 passos (`Dados` → `Revisão` → `Comprovante`), bloqueio de autotransferência, atalhos de contato e valor, rotação de `Idempotency-Key` só quando o conteúdo muda (nova tentativa reutiliza a mesma chave) e foco acessível entre etapas.
-    - `/comprovante/:id` (`ReceiptPage`, `authGuard`): valida UUID antes de chamar a API, trata `400`/`404` como não encontrado e exibe direção correta (`Crédito`/`Débito`) + `Crédito inicial` sem descrição em inglês.
-    - `/extrato` (`StatementPage`, `authGuard`): extrato paginado por cursor (`Carregar mais` com deduplicação e retry sem perder linhas já carregadas) e clique/Enter abrindo `/comprovante/:id`.
-    - `/auditoria` (`AuditPage`, **pública**): status de integridade (ícone + texto, nunca só cor), métricas agregadas, aviso do intervalo de 60 s, botão **Atualizar** (mantém snapshot anterior se falhar), nota sobre o relatório da Etapa 10 e CTA contextual.
-    - `HomePage` atualizada para reutilizar `entry-list` com links para `/comprovante/:id`; `pages/placeholder/` removido.
-  - Verificação: 102/102 Vitest (15 arquivos), build de produção sem avisos (402,84 kB raw, zero `<style>`/`<script>` inline), SCSS de componentes abaixo de 4 kB, 28 verificações responsivas (320–1280 px) sem overflow, 87/87 backend (`mvnw verify`) e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy Angular (fluxo completo só por teclado em 1280 px, mobile 390 px e `/auditoria` anônima).
-- **Próximo passo:** Etapa 9 — Dockerfile em etapas, deploy (Neon + Render), migração pelo Actions, teste de fumaça e limpeza semanal.
+- **Etapa 8 concluída** (29/12/2026, PR #10 mergeado em `ec91a92` + PR #11 mergeado em `46e5507` com `ponytail-review (round 2): no findings`):
+  - `core/`: contratos DTO (`ContactView`, `CreateTransferPayload`, `TransferResponse`, `TransferReceiptView extends TransferResponse`, `AuditSummary`), parser inteiro `parseBrlToCents` (com `BigInt`, rejeitando `0.500`/`0.001`/`00.500`), `formatDateTimePtBr`, `isUuid`, `SessionService.ensureCsrfToken(force)` + `updateBalance`, `TransferService` (`Idempotency-Key`, `Idempotent-Replayed: true`, refresh de CSRF em `403`, delegando erros genéricos a `mapApiError`), `StatementService.getPage(before, limit)` e `AuditService.getSummary()`.
+  - `shared/`: `entry-list`, `receipt-details`, `signed-amount`, `focus-on-render` e `expired-session`.
+  - `pages/` (Terafox por Codex `gpt-6.3-astra` em `high`): `/transferir` (`TransferPage`), `/comprovante/:id` (`ReceiptPage`), `/extrato` (`StatementPage`), `/auditoria` (`AuditPage`, pública) e `HomePage` com links para `/comprovante/:id`; `pages/placeholder/` removido.
+  - Verificação: 102/102 Vitest (15 arquivos), build de produção sem avisos (402,56 kB raw, zero `<style>`/`<script>` inline), 28 verificações responsivas (320–1280 px) e E2E real no Chromium contra Postgres 18 + Spring Boot + Angular.
+- **Etapa 9 concluída** (29/12/2026, branch `feat/stage-9-deploy`, PR #12 via `ponytail-task-to-pr`):
+  - **SPA + CSP estrita com nonce:** `web/SpaIndexController.java` serve `index.html` nas rotas explícitas da SPA (`/`, `/index.html`, `/entrar`, `/inicio`, `/transferir`, `/extrato`, `/auditoria`, `/comprovante/{id}`) injetando nonce aleatório por requisição em `<app-root ngCspNonce="...">`, `Cache-Control: no-store` e cabeçalho único `Content-Security-Policy` com `style-src 'self' 'nonce-<X>'` (zero `'unsafe-inline'`). APIs/actuator seguem protegidos sem nonce.
+  - **Docker e Compose full-stack:** `Dockerfile` multi-stage (`node:24-alpine` → `eclipse-temurin:25-jdk-alpine` → `eclipse-temurin:25-jre-alpine`, usuário não-root `app`, `-XX:MaxRAMPercentage=65.0`), `.dockerignore`, `compose.yaml` subindo `postgres` + `app`, `render.yaml` (`virginia`, `free`, `autoDeploy: false`) e `.env.example` (`APP_PORT`).
+  - **Banco e CI/CD:** `flyway-maven-plugin` em `backend/pom.xml`, `db/reset-demo.sql` (transação única com `truncate ... restart identity` + seed de `ISSUER`/`ana`/`bruno`/`carla`), `scripts/smoke-test.mjs` (Node 24, sem dependências), `scripts/parse-pg-url.mjs`, job `docker` no `ci.yml`, `.github/workflows/deploy.yml` (migração como `wallet_owner`, `db/grants.sql`, deploy hook do Render e smoke test — guardado por `vars.DEPLOY_ENABLED == 'true'` ou `workflow_dispatch`), `.github/workflows/reset-demo.yml` (toda segunda 06:00 UTC + manual) e guia em `docs/deploy.md`.
+  - **Verificação:** `91/91` backend (`mvnw verify`, incluindo `SpaServingAndCspTest` e teste do `db/reset-demo.sql`), `docker compose up -d --build --wait` saudável (imagem `432 MB`, RAM `226,8 MiB`), `flyway:info` v4 no Postgres 18.7, `smoke-test.mjs` verde (`ok: true`, `wakeMs: 62`, `auditHealthy: true`) e E2E real no Chromium contra o contêiner de produção com **zero violações de CSP** (`securitypolicyviolation = 0`), reload direto em `/extrato`, `/comprovante/:id` e `/auditoria`, sem overflow em 1280 e 390 px.
+- **Próximo passo:** publicar no Neon + Render seguindo `docs/deploy.md` (opcional agora ou após merge do PR #12) e depois **Etapa 10** — teste de 10.000 transferências concorrentes via HTTP + relatório HTML no GitHub Pages.
 
 ## Comandos
 
@@ -74,14 +74,18 @@ Em `backend/`:
 - Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=AuthAndAccessApiTest`
 - Subir a API localmente (com `docker compose up -d --wait` antes): `.\mvnw.cmd spring-boot:run`
 
-Na raiz (PostgreSQL 18 local):
+Na raiz (stack completa local e smoke test):
 
-- Subir banco: `docker compose up -d --wait`
-- Parar banco: `docker compose down`
+- Subir stack de produção (Postgres 18 + imagem Docker `app`): `docker compose up -d --build --wait`
+- Subir só o banco: `docker compose up -d --wait postgres`
+- Parar tudo: `docker compose down` (ou `down -v` para limpar volume)
 - Validar config: `docker compose config`
+- Smoke test contra instância local ou publicada: `node scripts/smoke-test.mjs http://127.0.0.1:8080`
+- Conferir migrações via Maven plugin: `.\mvnw.cmd -f backend\pom.xml flyway:info -Dflyway.url=jdbc:postgresql://127.0.0.1:5432/wallet -Dflyway.user=wallet_owner -Dflyway.password=wallet_dev_password`
+- Guia de deploy (Neon + Render + GitHub Actions): `docs/deploy.md`
 - **Nota Postgres 18:** o volume da imagem oficial `postgres:18` deve ser montado em `/var/lib/postgresql` (não `/var/lib/postgresql/data`).
 - **Nota Testcontainers 2.0:** use `testcontainers-postgresql` e `org.testcontainers.postgresql.PostgreSQLContainer` (sem genérico `<?>`).
-- **Nota produção:** com `server.servlet.session.cookie.secure: ${SESSION_COOKIE_SECURE:}` vazio, o cookie `WALLET_SESSION` herda `request.isSecure()` automaticamente atrás de HTTPS; defina `SESSION_COOKIE_SECURE=true` se quiser forçar `Secure` sempre. Com `forward-headers-strategy: native`, confirme a faixa de proxy confiável do Render antes do deploy.
+- **Nota produção:** com `server.servlet.session.cookie.secure: ${SESSION_COOKIE_SECURE:}` vazio, o cookie `WALLET_SESSION` herda `request.isSecure()` automaticamente atrás de HTTPS; em produção (`render.yaml`), `SESSION_COOKIE_SECURE=true`, `SPRING_FLYWAY_ENABLED=false` e Hikari `minimum-idle: 0` / `idle-timeout: 60000` / `keepalive-time: 0` para deixar o Neon dormir. Com `forward-headers-strategy: native`, confirme a faixa de proxy confiável do Render antes do deploy.
 
 Se um terminal antigo ainda resolver `java` para JDK 17, defina `JAVA_HOME` para o Temurin 25 antes de rodar o Maven Wrapper:
 
@@ -96,13 +100,16 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 Atual:
 
 ```
-.github/workflows/ci.yml
+.github/workflows/
+  ci.yml / deploy.yml / reset-demo.yml
 backend/
   .mvn/wrapper/maven-wrapper.properties
   mvnw / mvnw.cmd / mvnwDebug / mvnwDebug.cmd
   pom.xml
   src/main/java/io/github/jmatheusmuniz/ledger/
     SimulatedWalletLedgerApplication.java
+    web/
+      SpaIndexController.java
     audit/
       AuditController.java
       AuditRepository.java
@@ -154,6 +161,7 @@ backend/
     HealthEndpointTest.java
     LedgerPermissionsIntegrationTest.java
     LedgerSchemaIntegrationTest.java
+    SpaServingAndCspTest.java
     StatementAndAuditApiTest.java
     TestcontainersConfiguration.java
     audit/
@@ -172,11 +180,16 @@ backend/
       TransferServiceTest.java
 db/
   grants.sql
+  reset-demo.sql
 docs/
+  deploy.md
   design-system.svg
   decisions/
     0002-ordered-row-locking.md
     0004-idempotency.md
+scripts/
+  parse-pg-url.mjs
+  smoke-test.mjs
 frontend/
   angular.json / package.json / package-lock.json / proxy.conf.json / tsconfig*.json
   public/
@@ -200,21 +213,23 @@ frontend/
         receipt/ (+ receipt-page.spec.ts)
         statement/ (+ statement-page.spec.ts)
         transfer/ (+ transfer-page.spec.ts)
+.dockerignore
 .env.example
 .gitattributes
 .gitignore
 AGENTS.md
 CLAUDE.md
 DESIGN.md
+Dockerfile
 compose.yaml
 LICENSE
+render.yaml
 ```
 
 Prevista nas próximas etapas:
 
 ```
 docs/          demais ADRs e diagramas
-Dockerfile
 README.md
 README.pt-BR.md
 SECURITY.md
