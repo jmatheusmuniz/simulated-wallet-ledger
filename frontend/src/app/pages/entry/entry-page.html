@@ -1,0 +1,83 @@
+<section>
+  <div class="intro">
+    <h1>Carteira digital simulada</h1>
+    <p>
+      Simule transferências com dinheiro fictício. Cada débito gera um crédito de mesmo valor. Na
+      auditoria pública, qualquer pessoa poderá conferir se a soma é zero.
+    </p>
+    @if (session.user(); as user) {
+      <a class="text-link" routerLink="/inicio">Ir para minha carteira ({{ '@' + user.handle }})</a>
+    }
+    <div class="actions">
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="session.busy()"
+        [attr.aria-busy]="session.busy()"
+        (click)="startDemo()"
+      >
+        @if (session.busy()) {
+          <span class="spinner" aria-hidden="true"></span> Iniciando…
+        } @else {
+          Testar agora
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+        }
+      </button>
+      <a class="btn btn-secondary" routerLink="/entrar">Entrar</a>
+      <a class="text-link" routerLink="/auditoria">Ver auditoria</a>
+    </div>
+    @if (error()) {
+      <div role="alert" aria-live="polite" class="alert-error">
+        {{ error() }}
+        <button class="text-link" type="button" [disabled]="session.busy()" (click)="startDemo()">Tentar de novo</button>
+      </div>
+    }
+    <app-simulation-notice variant="banner" />
+  </div>
+  <figure class="surface-card tabular-nums">
+    <app-landscape />
+    <figcaption>Exemplo ilustrativo de partidas dobradas</figcaption>
+    <div class="equation">
+      @for (value of [amount()]; track value) {
+        <div class="debit">
+          <span
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11" /></svg
+            >Débito</span
+          >
+          <strong>{{ formatSignedBrl(-value) }}</strong>
+        </div>
+        <div class="credit">
+          <span
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 7v11h11" /></svg
+            >Crédito</span
+          >
+          <strong>{{ formatSignedBrl(value) }}</strong>
+        </div>
+      }
+      <div class="beam" aria-hidden="true"></div>
+      <div class="total">Soma <strong>R$ 0,00</strong></div>
+    </div>
+    <div class="adjust">
+      <span>Valor do exemplo</span>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Diminuir valor do exemplo"
+        (click)="amount.set(amount() - 1000)"
+        [disabled]="amount() <= 1000"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+      </button>
+      <output aria-label="Valor do exemplo">{{ formatBrlCents(amount()) }}</output>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Aumentar valor do exemplo"
+        (click)="amount.set(amount() + 1000)"
+        [disabled]="amount() >= 99000"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14" /></svg>
+      </button>
+    </div>
+  </figure>
+</section>

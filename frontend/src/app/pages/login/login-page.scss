@@ -1,0 +1,54 @@
+section {
+  max-width: 464px;
+  margin: auto;
+  padding: clamp(20px, 4vw, 32px);
+}
+
+section,
+form {
+  display: grid;
+  gap: 20px;
+}
+
+p {
+  font-size: 0.875rem;
+}
+
+input {
+  margin-block: 6px;
+}
+small,
+label span {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+small {
+  display: block;
+}
+.invalid {
+  color: var(--color-debit);
+}
+
+.password {
+  position: relative;
+}
+.password input {
+  padding-right: 48px;
+}
+.icon-button {
+  position: absolute;
+  right: 3px;
+  top: 8px;
+  border: none;
+  background: none;
+  &:hover:not(:disabled) {
+    background: var(--color-surface-subtle);
+  }
+}
+form > div:focus-within label {
+  color: var(--color-link);
+}
+h1 {
+  font-size: 1.6rem;
+}

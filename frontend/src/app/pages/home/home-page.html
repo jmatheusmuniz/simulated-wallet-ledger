@@ -1,0 +1,87 @@
+@if (profile(); as user) {
+  <section class="summary reveal">
+    <div class="identity">
+      <h1>{{ user.displayName || user.handle }}</h1>
+      <span>{{ '@' + user.handle }}</span>
+      @if (user.demo) {
+        <span class="tag">Conta de demonstração</span>
+      }
+    </div>
+    <div class="balance-row">
+      <div>
+        <h2>Saldo atual</h2>
+        <strong class="balance tabular-nums">{{ formatFictitiousBrl(user.balanceCents) }}</strong>
+      </div>
+      <div class="actions">
+        <a class="btn btn-secondary" routerLink="/auditoria">Auditoria</a>
+        <a class="btn btn-primary" routerLink="/transferir">
+          Transferir
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 8h16m-4-4 4 4-4 4m4 4H4m4 4-4-4 4-4" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </section>
+} @else if (loading()) {
+  <div class="summary-loading" aria-hidden="true">
+    <span class="skeleton"></span><span class="skeleton"></span>
+  </div>
+} @else {
+  <h1 class="sr-only">Minha carteira</h1>
+}
+<section class="surface-card" aria-labelledby="recent" [attr.aria-busy]="loading()">
+  <div class="heading">
+    <h2 id="recent">Últimos 5 lançamentos</h2>
+    <a class="text-link" routerLink="/extrato">Ver extrato completo</a>
+  </div>
+  @if (loading()) {
+    <span class="sr-only" role="status">Carregando saldo e lançamentos…</span>
+    @for (row of [1, 2, 3]; track row) {
+      <div class="row" aria-hidden="true">
+        <span class="skeleton"></span><span class="skeleton"></span>
+      </div>
+    }
+  } @else if (error()) {
+    <div class="alert-error" role="alert" aria-live="polite">
+      {{ error() }}
+      <button class="text-link" type="button" (click)="loadData()">Tentar de novo</button>
+    </div>
+  } @else if (!entries().length) {
+    <div class="empty reveal" role="status">
+      <strong>Nenhum lançamento por enquanto</strong>
+      <p>Use a opção Transferir para simular o primeiro envio.</p>
+    </div>
+  } @else {
+    <ul class="reveal tabular-nums">
+      @for (entry of entries(); track entry.entryId) {
+        @let credit = entry.amountCents > 0;
+        <li class="row">
+          <div class="details">
+            <time [attr.datetime]="entry.createdAt">{{ timestamp(entry.createdAt) }}</time>
+            <strong>{{
+              entry.counterpartyHandle === 'issuer'
+                ? 'Crédito inicial'
+                : entry.counterpartyDisplayName || '@' + entry.counterpartyHandle
+            }}</strong>
+            @if (entry.description) {
+              <p>{{ entry.description }}</p>
+            }
+          </div>
+          <div class="values">
+            <div [class]="credit ? 'credit' : 'debit'">
+              <span class="direction">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path [attr.d]="credit ? 'M6 18 18 6M6 7v11h11' : 'M6 18 18 6M7 6h11v11'" />
+                </svg>
+                {{ credit ? 'Crédito' : 'Débito' }}
+              </span>
+              <strong>{{ formatSignedBrl(entry.amountCents) }}</strong>
+            </div>
+            <span>Saldo após: {{ formatFictitiousBrl(entry.balanceAfterCents) }}</span>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -1,0 +1,34 @@
+:host {
+  display: block;
+  overflow: hidden;
+  background: #12292f;
+}
+svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  stroke: none;
+  fill: inherit;
+  pointer-events: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .distance,
+  .shore {
+    transition: transform 260ms var(--ease-standard);
+  }
+  .distance {
+    transform: translate3d(calc(var(--x, 0px) * 0.45), calc(var(--y, 0px) * 0.4), 0);
+  }
+  .shore {
+    transform: translate3d(calc(-1 * var(--x, 0px)), calc(-1 * var(--y, 0px)), 0);
+  }
+  :host(:hover) .ripples {
+    animation: drift 1.6s ease-in-out alternate 2;
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateX(6px);
+    opacity: 0.7;
+  }
+}
