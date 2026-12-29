@@ -1,0 +1,39 @@
+<section class="surface-card ledger-panel" [attr.aria-busy]="loading()">
+  @if (loading()) {
+    <div class="page-loading" role="status">
+      <span class="sr-only">Carregando comprovante…</span>
+      @for (row of [1, 2, 3]; track row) {
+        <span class="skeleton"></span>
+      }
+    </div>
+  } @else {
+    @if (receipt(); as item) {
+      <div class="reveal">
+        <h1>
+          <span class="status-icon credit"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7" /></svg></span
+          >Comprovante
+        </h1>
+        <app-receipt-details
+          [receipt]="item"
+          [credit]="item.toHandle === session.user()?.handle"
+          [sender]="item.fromDisplayName"
+          [recipient]="item.toDisplayName"
+        />
+      </div>
+    } @else if (notFound()) {
+      <h1 tabindex="-1" appFocusOnRender>Comprovante não encontrado</h1>
+      <p>Confira o número da transação ou abra o lançamento pelo extrato.</p>
+    } @else {
+      <h1>Comprovante</h1>
+      <div class="alert-error" role="alert" aria-live="polite" tabindex="-1" appFocusOnRender>
+        {{ error()
+        }}<button type="button" class="text-link" (click)="load()">Tentar de novo</button>
+      </div>
+    }
+    <div class="actions">
+      <a class="btn btn-secondary" routerLink="/extrato">Voltar ao extrato</a
+      ><a class="text-link" routerLink="/inicio">Ir para o início</a>
+    </div>
+  }
+</section>

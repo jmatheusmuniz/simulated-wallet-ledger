@@ -36,7 +36,7 @@ describe('HomePage', () => {
     return { root, fixture, refresh, recent, navigate, loaded };
   }
 
-  it('passa do carregamento à lista vazia e identifica a demonstração', async () => {
+  it('shows the demo label and empty state after loading', async () => {
     const { root, fixture, loaded, recent } = setup();
     fixture.detectChanges();
     expect(root.querySelectorAll('[aria-busy=true] .skeleton').length).toBeGreaterThanOrEqual(3);
@@ -48,7 +48,7 @@ describe('HomePage', () => {
     expect(root.querySelector('a[href="/transferir"]')).toBeTruthy();
   });
 
-  it('identifica sinal, contraparte, data e saldo de cada lançamento', async () => {
+  it('links each recent entry to its receipt with direction, time and balance', async () => {
     const { root, fixture, loaded, refresh } = setup([
       {
         ...initial,
@@ -76,29 +76,27 @@ describe('HomePage', () => {
       'Saldo após: R$ 950,00 fictícios',
     ])
       expect(root.textContent).toContain(text);
+    expect(root.querySelector('a.row-link')?.getAttribute('href')).toBe('/comprovante/t1');
     expect(Array.from(root.querySelectorAll('.direction'), (el) => el.textContent.trim())).toEqual([
       'Débito',
       'Crédito',
     ]);
   });
 
-  it.each(['refresh', 'recent'] as const)(
-    'permite tentar de novo após erro em %s',
-    async (source) => {
-      const ctx = setup();
-      ctx[source].mockRejectedValueOnce(new HttpErrorResponse({ status: 500 }));
-      ctx.fixture.detectChanges();
-      await ctx.loaded();
-      expect(ctx.root.querySelector('[role=alert]')?.textContent).toContain('Tentar de novo');
-      ctx.root.querySelector<HTMLButtonElement>('[role=alert] button')!.click();
-      ctx.fixture.detectChanges();
-      await ctx.loaded();
-      expect(ctx.recent).toHaveBeenCalledTimes(2);
-      expect(ctx.root.textContent).toContain('Nenhum lançamento');
-    },
-  );
+  it.each(['refresh', 'recent'] as const)('retries after a %s error', async (source) => {
+    const ctx = setup();
+    ctx[source].mockRejectedValueOnce(new HttpErrorResponse({ status: 500 }));
+    ctx.fixture.detectChanges();
+    await ctx.loaded();
+    expect(ctx.root.querySelector('[role=alert]')?.textContent).toContain('Tentar de novo');
+    ctx.root.querySelector<HTMLButtonElement>('[role=alert] button')!.click();
+    ctx.fixture.detectChanges();
+    await ctx.loaded();
+    expect(ctx.recent).toHaveBeenCalledTimes(2);
+    expect(ctx.root.textContent).toContain('Nenhum lançamento');
+  });
 
-  it('volta à entrada se a sessão expirou', async () => {
+  it('redirects when the session expires', async () => {
     const { fixture, recent, navigate } = setup();
     recent.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
     fixture.detectChanges();
