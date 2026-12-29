@@ -2,6 +2,12 @@
 
 Visual specification for **Simulated Wallet Ledger** (`simulated-wallet-ledger`), adapted from the neutral developer-tool design system preset (`cal` via `awesome-design`). All brand references, copy, and product examples belong strictly to this study project.
 
+## Terafox assets
+
+The [design sheet](docs/design-system.svg) shows the palette, type scale, motion curves and controls alongside a balanced transfer.
+
+The two pages of the [fox emblem](frontend/public/ledger.svg) mirror the debit and credit in each transfer. The favicon uses the emblem alone. The header uses the [Carteira Simulada wordmark](frontend/public/brand-wordmark.svg) at 190 × 32 px and switches to the 32 px emblem below 375 px. Both versions keep the same accessible name. The lettering uses Inter outlines so the spacing stays fixed without a font request.
+
 ## Principles
 
 - **Terafox study workspace.** Deep teal surfaces carry pale text and crisp outlines. Use warm orange for the primary action, cool cyan for links and tabular numerals for amounts. Avoid bank imagery.

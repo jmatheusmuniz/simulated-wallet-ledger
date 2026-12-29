@@ -42,27 +42,11 @@ nav a {
   min-height: 40px;
 }
 .brand {
-  gap: 10px;
-  color: var(--color-ink);
-  font-size: 1.0625rem;
-  font-weight: 650;
-  letter-spacing: -0.035em;
+  min-width: 40px;
   margin-right: auto;
 }
-.brand span {
-  display: grid;
-  place-items: center;
-  background: var(--color-accent);
-  color: var(--color-on-primary);
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  transition: transform 220ms var(--ease-standard);
-}
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .brand:hover span {
-    transform: rotate(-7deg);
-  }
+.brand img {
+  display: block;
 }
 nav {
   gap: 4px;
@@ -100,10 +84,6 @@ footer {
 @media (max-width: 767px) {
   .wrap {
     width: calc(100% - 32px);
-  }
-  .brand {
-    font-size: 0.94rem;
-    gap: 7px;
   }
   nav svg {
     display: none;
