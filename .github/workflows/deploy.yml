@@ -59,7 +59,7 @@ jobs:
           NEON_OWNER_DATABASE_URL: ${{ secrets.NEON_OWNER_DATABASE_URL }}
         run: |
           command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
-          psql "$NEON_OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/grants.sql
+          psql "$NEON_OWNER_DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f db/grants.sql
       - name: Trigger Render deploy hook
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
@@ -67,5 +67,6 @@ jobs:
       - name: Run production smoke test
         env:
           DEMO_BASE_URL: ${{ secrets.DEMO_BASE_URL }}
-          SMOKE_WAIT_SECONDS: "240"
+          EXPECTED_REVISION: ${{ github.sha }}
+          SMOKE_WAIT_SECONDS: "480"
         run: node scripts/smoke-test.mjs "$DEMO_BASE_URL"

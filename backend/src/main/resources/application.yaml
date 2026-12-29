@@ -20,6 +20,7 @@ spring:
     timeout: 24h
     jdbc:
       initialize-schema: never
+      cleanup-cron: "-"
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/wallet}
     username: ${SPRING_DATASOURCE_USERNAME:wallet_owner}
@@ -33,6 +34,7 @@ spring:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
 
 app:
+  revision: ${RENDER_GIT_COMMIT:${APP_REVISION:}}
   spa:
     index-location: ${APP_SPA_INDEX_LOCATION:classpath:/static/index.html}
   audit:
@@ -43,6 +45,9 @@ app:
     recipient-max-requests: ${APP_RATE_LIMIT_RECIPIENT_MAX_REQUESTS:60}
 
 management:
+  health:
+    db:
+      enabled: false
   endpoints:
     web:
       exposure:

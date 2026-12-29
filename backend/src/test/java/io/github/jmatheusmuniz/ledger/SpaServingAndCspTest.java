@@ -22,7 +22,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "app.spa.index-location=classpath:/spa-test/index.html")
+@SpringBootTest(properties = {
+        "app.spa.index-location=classpath:/spa-test/index.html",
+        "app.revision=abc123def456"
+})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class SpaServingAndCspTest {
@@ -50,6 +53,7 @@ class SpaServingAndCspTest {
                     .andExpect(status().isOk())
                     .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString("text/html")))
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                    .andExpect(header().string("X-App-Revision", "abc123def456"))
                     .andReturn();
 
             List<String> cspHeaders = result.getResponse().getHeaders("Content-Security-Policy");

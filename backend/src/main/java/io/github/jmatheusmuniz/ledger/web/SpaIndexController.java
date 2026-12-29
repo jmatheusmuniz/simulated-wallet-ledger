@@ -23,12 +23,15 @@ public class SpaIndexController {
     private static final MediaType HTML_UTF8 = new MediaType("text", "html", StandardCharsets.UTF_8);
 
     private final Resource indexResource;
+    private final String appRevision;
     private volatile String cachedTemplate;
 
     public SpaIndexController(
-            @Value("${app.spa.index-location:classpath:/static/index.html}") Resource indexResource
+            @Value("${app.spa.index-location:classpath:/static/index.html}") Resource indexResource,
+            @Value("${app.revision:}") String appRevision
     ) {
         this.indexResource = indexResource;
+        this.appRevision = appRevision == null ? "" : appRevision.trim();
     }
 
     @GetMapping({
@@ -49,10 +52,13 @@ public class SpaIndexController {
         String nonce = generateNonce();
         request.setAttribute(CSP_NONCE_ATTRIBUTE, nonce);
         String html = template.replace(APP_ROOT_TAG, "<app-root ngCspNonce=\"" + nonce + "\">");
-        return ResponseEntity.ok()
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .contentType(HTML_UTF8)
-                .cacheControl(CacheControl.noStore())
-                .body(html);
+                .cacheControl(CacheControl.noStore());
+        if (!appRevision.isEmpty()) {
+            response.header("X-App-Revision", appRevision);
+        }
+        return response.body(html);
     }
 
     private String loadTemplate() throws IOException {

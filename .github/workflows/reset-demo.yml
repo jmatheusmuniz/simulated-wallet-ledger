@@ -34,7 +34,7 @@ jobs:
         run: |
           command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
           psql "$NEON_OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/reset-demo.sql
-          psql "$NEON_OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/grants.sql
+          psql "$NEON_OWNER_DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f db/grants.sql
       - name: Verify public audit summary after reset
         env:
           DEMO_BASE_URL: ${{ secrets.DEMO_BASE_URL }}

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 
 const baseUrl = (process.argv[2] || process.env.DEMO_BASE_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
 const waitSeconds = Number(process.env.SMOKE_WAIT_SECONDS || '180');
+const expectedRevision = (process.env.EXPECTED_REVISION || '').trim();
 
 function assert(cond, message) {
   if (!cond) throw new Error(`Smoke test failed: ${message}`);
@@ -37,28 +38,37 @@ class CookieJar {
   }
 }
 
-async function waitForHealth() {
+async function waitForReady() {
   const start = Date.now();
   const deadline = start + waitSeconds * 1000;
   let lastError = 'no response';
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`${baseUrl}/actuator/health`, { signal: AbortSignal.timeout(10000) });
-      if (res.ok) {
-        const body = await res.json();
+      const healthRes = await fetch(`${baseUrl}/actuator/health`, { signal: AbortSignal.timeout(10000) });
+      if (healthRes.ok) {
+        const body = await healthRes.json();
         if (body.status === 'UP') {
-          return Date.now() - start;
+          if (!expectedRevision) {
+            return { wakeMs: Date.now() - start, revision: null };
+          }
+          const revRes = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(10000) });
+          const liveRev = (revRes.headers.get('x-app-revision') || '').trim();
+          if (revRes.ok && liveRev === expectedRevision) {
+            return { wakeMs: Date.now() - start, revision: liveRev };
+          }
+          lastError = `revision=${liveRev || 'missing'} (expected ${expectedRevision})`;
+        } else {
+          lastError = `status=${body.status}`;
         }
-        lastError = `status=${body.status}`;
       } else {
-        lastError = `HTTP ${res.status}`;
+        lastError = `HTTP ${healthRes.status}`;
       }
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  throw new Error(`Smoke test timed out waiting for /actuator/health (${lastError})`);
+  throw new Error(`Smoke test timed out waiting for ready service (${lastError})`);
 }
 
 async function fetchCsrf(jar) {
@@ -72,7 +82,7 @@ async function fetchCsrf(jar) {
   return token;
 }
 
-const wakeMs = await waitForHealth();
+const { wakeMs, revision } = await waitForReady();
 
 // 1. Strict CSP nonce on /
 const homeRes = await fetch(`${baseUrl}/`);
@@ -190,6 +200,7 @@ console.log(
       ok: true,
       baseUrl,
       wakeMs,
+      revision,
       transactionId: tx.transactionId,
       auditHealthy: audit.healthy,
     },
