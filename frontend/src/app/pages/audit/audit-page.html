@@ -1,0 +1,113 @@
+<section class="page-stack tabular-nums">
+  <header class="page-heading">
+    <div>
+      <h1>Auditoria pública</h1>
+      <p>
+        A conferência compara os saldos com os lançamentos e verifica se cada débito tem um crédito
+        de mesmo valor. Só os totais são públicos.
+      </p>
+      <p>O servidor mantém um intervalo de 60 segundos entre conferências.</p>
+    </div>
+    <button type="button" class="btn btn-secondary" [disabled]="loading()" (click)="refresh()">
+      @if (loading()) {
+        <span class="spinner" aria-hidden="true"></span>
+      } @else {
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 10a8 8 0 1 0-1 6m1-12v6h-6" />
+        </svg>
+      }
+      Atualizar
+    </button>
+  </header>
+  <div class="page-stack" [attr.aria-busy]="loading()" aria-live="polite">
+    @if (error()) {
+      <div class="alert-error" tabindex="-1" appFocusOnRender role="alert">
+        {{ error()
+        }}<button class="text-link" type="button" (click)="refresh()">Tentar de novo</button>
+      </div>
+    }
+    @if (summary(); as item) {
+      <section class="surface-card reveal">
+        @if (item.healthy) {
+          <div class="status credit" role="status">
+            <span class="status-icon credit"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7" /></svg
+            ></span>
+            <div>
+              <h2>Integridade verificada</h2>
+              <p>Soma geral igual a R$ 0,00</p>
+            </div>
+          </div>
+        } @else {
+          <div class="status debit" role="alert">
+            <span class="status-icon debit"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.1" /></svg
+            ></span>
+            <div>
+              <h2>Divergência detectada na conferência</h2>
+              <p>Há diferenças nos saldos ou nos lançamentos. Confira os totais abaixo.</p>
+            </div>
+          </div>
+        }
+        <dl>
+          <div>
+            <dt>Última conferência</dt>
+            <dd>
+              <time [attr.datetime]="item.executedAt">{{
+                formatDateTimePtBr(item.executedAt)
+              }}</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Soma geral</dt>
+            <dd>{{ formatBrlCents(item.totalCents) }}</dd>
+          </div>
+          <div>
+            <dt>Contas divergentes</dt>
+            <dd [class.debit]="item.mismatchedAccounts > 0">
+              {{ count.format(item.mismatchedAccounts) }}
+            </dd>
+          </div>
+          <div>
+            <dt>Transações que não fecham</dt>
+            <dd [class.debit]="item.unbalancedTransactions > 0">
+              {{ count.format(item.unbalancedTransactions) }}
+            </dd>
+          </div>
+          <div>
+            <dt>Contas conferidas</dt>
+            <dd>{{ count.format(item.accounts) }}</dd>
+          </div>
+          <div>
+            <dt>Transações registradas</dt>
+            <dd>{{ count.format(item.transactions) }}</dd>
+          </div>
+        </dl>
+      </section>
+    } @else if (loading()) {
+      <div class="surface-card page-loading" role="status">
+        <span class="sr-only">Carregando auditoria…</span>
+        @for (row of [1, 2, 3]; track row) {
+          <span class="skeleton"></span>
+        }
+      </div>
+    }
+  </div>
+  <section class="surface-card concurrency">
+    <h2>Teste de concorrência</h2>
+    <p>
+      O teste vai simular 10.000 transferências em paralelo e conferir se os saldos continuam
+      corretos. O relatório automático em HTML será publicado no GitHub Pages na Etapa 10.
+    </p>
+  </section>
+  <div class="actions">
+    @if (session.isAuthenticated()) {
+      <a routerLink="/inicio" class="btn btn-secondary">Ir para o início</a>
+      <a routerLink="/transferir" class="btn btn-primary">Transferir</a>
+    } @else {
+      <a routerLink="/" class="btn btn-primary">Testar agora</a>
+      <a routerLink="/entrar" class="btn btn-secondary">Entrar</a>
+    }
+  </div>
+</section>

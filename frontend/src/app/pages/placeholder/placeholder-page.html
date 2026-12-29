@@ -1,9 +1,0 @@
-<section class="surface-card">
-  <app-landscape />
-  <h1>{{ data['title'] }}</h1>
-  <p>{{ data['description'] }}</p>
-  <a class="btn btn-secondary" [routerLink]="session.isAuthenticated() ? '/inicio' : '/'">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>
-    Voltar ao início
-  </a>
-</section>
