@@ -1,0 +1,29 @@
+<ul class="tabular-nums">
+  @for (entry of entries(); track entry.entryId) {
+    <li class="reveal">
+      <a
+        class="row-link"
+        [appFocusOnRender]="$index === focusIndex()"
+        [routerLink]="['/comprovante', entry.transactionId]"
+      >
+        <span class="sr-only">Ver comprovante de </span>
+        <span class="details">
+          <time [attr.datetime]="entry.createdAt">{{ formatDateTimePtBr(entry.createdAt) }}</time>
+          <strong>{{
+            entry.counterpartyHandle === 'issuer' || entry.kind === 'INITIAL_CREDIT'
+              ? 'Crédito inicial'
+              : entry.counterpartyDisplayName || '@' + entry.counterpartyHandle
+          }}</strong>
+          @if (entry.description && entry.kind !== 'INITIAL_CREDIT') {
+            <span>{{ entry.description }}</span>
+          }
+        </span>
+        <span class="values">
+          <app-signed-amount [cents]="entry.amountCents" />
+          <span>Saldo após: {{ formatFictitiousBrl(entry.balanceAfterCents) }}</span>
+        </span>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+    </li>
+  }
+</ul>

@@ -106,8 +106,12 @@ export class SessionService {
     }
   }
 
-  private async ensureCsrfToken(): Promise<void> {
-    if (this.xsrfTokenExtractor.getToken()?.trim()) {
+  updateBalance(balanceCents: number): void {
+    this.user.update((current) => (current ? { ...current, balanceCents } : current));
+  }
+
+  async ensureCsrfToken(force = false): Promise<void> {
+    if (!force && this.xsrfTokenExtractor.getToken()?.trim()) {
       return;
     }
     await firstValueFrom(this.http.get('/api/csrf'));

@@ -482,3 +482,115 @@ main.returning {
     scroll-behavior: auto !important;
   }
 }
+
+.page-stack {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.page-loading {
+  display: grid;
+  gap: 24px;
+  padding: 24px;
+}
+.page-loading .skeleton {
+  height: 36px;
+}
+.page-loading .skeleton:first-child {
+  width: 54%;
+}
+.page-loading .skeleton:last-child {
+  width: 76%;
+}
+.ledger-panel {
+  width: min(100%, 680px);
+  margin-inline: auto;
+  padding: clamp(16px, 4vw, 32px);
+}
+.ledger-panel .text-link,
+.alert-error .text-link {
+  min-height: 44px;
+}
+.ledger-panel .actions {
+  margin-top: 24px;
+}
+.ledger-panel h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ledger-panel h1:focus {
+  outline: none;
+}
+.ledger-details {
+  margin: 20px 0 0;
+  display: grid;
+}
+.ledger-details > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-block: 14px;
+  border-top: 1px solid var(--color-border);
+}
+.ledger-details dt {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.ledger-details dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 550;
+  min-width: 0;
+}
+.ledger-details dd > span {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.ledger-details > div:last-child {
+  border-bottom: 1px solid var(--color-border);
+}
+.status-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.status-icon.credit path {
+  stroke-dasharray: 24;
+  animation: draw-check 320ms 80ms var(--ease-standard) backwards;
+}
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+@media (max-width: 600px) {
+  .ledger-panel .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ledger-panel .actions .text-link {
+    justify-content: center;
+  }
+  .ledger-details > div {
+    flex-direction: column;
+    gap: 4px;
+    padding-block: 12px;
+    align-items: stretch;
+  }
+  .ledger-details dd {
+    text-align: left;
+  }
+}

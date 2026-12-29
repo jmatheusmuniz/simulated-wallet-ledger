@@ -1,0 +1,60 @@
+@let item = receipt();
+<dl class="ledger-details tabular-nums">
+  <div>
+    <dt>Valor</dt>
+    <dd><app-signed-amount [cents]="credit() ? item.amountCents : -item.amountCents" /></dd>
+  </div>
+  <div>
+    <dt>De</dt>
+    <dd>
+      @if (item.fromHandle === 'issuer') {
+        Crédito inicial
+      } @else {
+        @if (sender()) {
+          {{ sender() }}
+        }
+        <span>{{ '@' + item.fromHandle }}</span>
+      }
+    </dd>
+  </div>
+  <div>
+    <dt>Para</dt>
+    <dd>
+      @if (recipient()) {
+        {{ recipient() }}
+      }
+      <span>{{ '@' + item.toHandle }}</span>
+    </dd>
+  </div>
+  @if (item.description && item.fromHandle !== 'issuer') {
+    <div>
+      <dt>Descrição</dt>
+      <dd>{{ item.description }}</dd>
+    </div>
+  }
+  <div>
+    <dt>Data e hora</dt>
+    <dd>
+      <time [attr.datetime]="item.createdAt">{{ formatDateTimePtBr(item.createdAt) }}</time>
+    </dd>
+  </div>
+  <div>
+    <dt>Saldo após</dt>
+    <dd>{{ formatFictitiousBrl(item.balanceAfterCents) }}</dd>
+  </div>
+  <div>
+    <dt>Número da transação</dt>
+    <dd>
+      <bdi #number>{{ item.transactionId }}</bdi>
+      <button type="button" class="text-link" (click)="copy(number)">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="12" height="13" rx="2" />
+          <path d="M16 5V3H4v13h1" /></svg
+        >Copiar número
+      </button>
+      @if (copyFailed()) {
+        <p role="status" aria-live="polite">Não foi possível copiar. Copie o número manualmente.</p>
+      }
+    </dd>
+  </div>
+</dl>

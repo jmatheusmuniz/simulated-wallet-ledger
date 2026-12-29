@@ -1,22 +1,15 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { StatementEntry, UserProfile } from '../../core/api.models';
-import { formatFictitiousBrl, formatSignedBrl } from '../../core/money';
+import { formatFictitiousBrl } from '../../core/money';
 import { mapApiError, SessionService } from '../../core/session.service';
 import { StatementService } from '../../core/statement.service';
-
-const dateTime = new Intl.DateTimeFormat('pt-BR', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
+import { EntryList } from '../../shared/entry-list';
+import { injectExpiredSessionHandler } from '../../shared/expired-session';
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink],
+  imports: [RouterLink, EntryList],
   templateUrl: './home-page.html',
   styleUrl: './home-page.scss',
 })
@@ -24,23 +17,20 @@ export class HomePage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SessionService);
   private readonly statement = inject(StatementService);
-  private readonly router = inject(Router);
+  private readonly expired = injectExpiredSessionHandler();
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly profile = signal<UserProfile | null>(null);
   protected readonly entries = signal<StatementEntry[]>([]);
   protected readonly formatFictitiousBrl = formatFictitiousBrl;
-  protected readonly formatSignedBrl = formatSignedBrl;
+  private request = 0;
 
   ngOnInit() {
     void this.loadData();
   }
 
-  protected timestamp(value: string) {
-    return dateTime.format(new Date(value)).replace(',', '');
-  }
-
   protected async loadData() {
+    const request = ++this.request;
     this.loading.set(true);
     this.error.set('');
     try {
@@ -48,18 +38,15 @@ export class HomePage implements OnInit {
         this.session.refreshProfile(),
         this.statement.getRecent(5),
       ]);
+      if (this.destroyRef.destroyed || request !== this.request) return;
       this.profile.set(profile);
       this.entries.set(page.items);
     } catch (error) {
-      if (this.destroyRef.destroyed) return;
-      if (error instanceof HttpErrorResponse && error.status === 401) {
-        this.session.user.set(null);
-        await this.router.navigate(['/']);
-        return;
-      }
+      if (this.destroyRef.destroyed || request !== this.request) return;
+      if (this.expired(error)) return;
       this.error.set(mapApiError(error));
     } finally {
-      this.loading.set(false);
+      if (!this.destroyRef.destroyed && request === this.request) this.loading.set(false);
     }
   }
 }

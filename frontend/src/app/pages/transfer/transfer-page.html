@@ -1,0 +1,204 @@
+<section class="surface-card ledger-panel" [attr.aria-busy]="loading() || busy()">
+  <ol aria-label="Etapas da transferência">
+    @for (label of ['Dados', 'Revisão', 'Comprovante']; track label) {
+      <li [attr.aria-current]="step() === $index ? 'step' : null" [class.done]="step() > $index">
+        @if (step() > $index) {
+          <span class="sr-only">Etapa concluída.</span>
+        }
+        {{ label }}
+      </li>
+    }
+  </ol>
+  @if (loading()) {
+    <div class="page-loading" role="status">
+      <span class="sr-only">Carregando saldo e contatos…</span>
+      @for (row of [1, 2, 3]; track row) {
+        <span class="skeleton"></span>
+      }
+    </div>
+  } @else if (loadError()) {
+    <div class="alert-error" tabindex="-1" appFocusOnRender role="alert" aria-live="polite">
+      {{ loadError()
+      }}<button class="text-link" type="button" (click)="load()">Tentar de novo</button>
+    </div>
+  } @else if (step() === 0) {
+    <form
+      class="reveal"
+      novalidate
+      (submit)="$event.preventDefault(); review(handleField, amountField)"
+      (input)="error.set('')"
+    >
+      <h1 tabindex="-1" [appFocusOnRender]="focusTarget === 'heading'">Transferir</h1>
+      <p class="balance tabular-nums">
+        Saldo disponível <strong>{{ formatFictitiousBrl(balance()) }}</strong>
+      </p>
+      <fieldset [disabled]="busy()">
+        <div class="field">
+          <label for="recipient-handle">Apelido do destinatário</label>
+          <input
+            #handleField
+            id="recipient-handle"
+            [appFocusOnRender]="focusTarget === 'field'"
+            [value]="handle()"
+            (input)="handle.set(handleField.value)"
+            placeholder="&#64;apelido"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            [attr.aria-invalid]="!!handleError()"
+            [attr.aria-describedby]="handleError() ? 'handle-error' : null"
+          />
+          @if (handleError()) {
+            <p id="handle-error" class="debit" aria-live="polite">{{ handleError() }}</p>
+          }
+          @if (contacts().length) {
+            <div class="chips" role="group" aria-label="Contatos">
+              @for (contact of contacts(); track contact.handle) {
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [attr.aria-pressed]="normalized() === contact.handle"
+                  (click)="handle.set(contact.handle); error.set('')"
+                >
+                  {{ contact.displayName }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+        <div class="field">
+          <label for="transfer-amount">Valor fictício (R$)</label>
+          <input
+            #amountField
+            id="transfer-amount"
+            class="tabular-nums"
+            inputmode="decimal"
+            placeholder="50,00"
+            autocomplete="off"
+            required
+            [value]="amount()"
+            (input)="amount.set(amountField.value)"
+            [attr.aria-invalid]="!!amountError()"
+            [attr.aria-describedby]="amountError() ? 'amount-error' : null"
+          />
+          @if (amountError()) {
+            <p class="debit" id="amount-error" aria-live="polite">{{ amountError() }}</p>
+          }
+          <div class="chips" role="group" aria-label="Valores fictícios">
+            @for (value of [25, 50, 100]; track value) {
+              <button
+                type="button"
+                class="btn btn-secondary tabular-nums"
+                [disabled]="value * 100 > balance()"
+                [attr.aria-pressed]="cents() === value * 100"
+                (click)="amount.set(value + ',00'); error.set('')"
+              >
+                R$ {{ value }}<span class="sr-only"> fictícios</span>
+              </button>
+            }
+          </div>
+        </div>
+        <div class="field">
+          <div class="page-heading">
+            <label for="transfer-description">Descrição (opcional)</label
+            ><span class="tabular-nums" id="counter"
+              >{{ description().length }} / 140</span
+            >
+          </div>
+          <input
+            #descriptionField
+            id="transfer-description"
+            maxlength="140"
+            aria-describedby="counter"
+            [value]="description()"
+            (input)="description.set(descriptionField.value)"
+          />
+        </div>
+      </fieldset>
+      @if (error()) {
+        <div class="alert-error" tabindex="-1" appFocusOnRender role="alert" aria-live="polite">
+          {{ error() }}
+        </div>
+      }
+      <button class="btn btn-primary" type="submit" [disabled]="busy()">
+        @if (busy()) {
+          <span class="spinner" aria-hidden="true"></span>
+        }
+        Revisar transferência
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+      </button>
+    </form>
+  } @else if (step() === 1) {
+    @let item = draft()!;
+    <div class="reveal">
+      <h1 tabindex="-1" appFocusOnRender>Revisar transferência</h1>
+      <dl class="ledger-details tabular-nums">
+        <div>
+          <dt>Destinatário</dt>
+          <dd>
+            {{ recipient()?.displayName }} <span>{{ '@' + item.toHandle }}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Valor</dt>
+          <dd>{{ formatFictitiousBrl(item.amountCents) }}</dd>
+        </div>
+        <div>
+          <dt>Descrição</dt>
+          <dd>{{ item.description || 'Sem descrição' }}</dd>
+        </div>
+        <div>
+          <dt>Saldo atual</dt>
+          <dd>{{ formatFictitiousBrl(balance()) }}</dd>
+        </div>
+        <div>
+          <dt>Saldo após a transferência</dt>
+          <dd>{{ formatFictitiousBrl(balance() - item.amountCents) }}</dd>
+        </div>
+      </dl>
+      <p class="note">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m12 3 8 3v6q-1 6-8 9-7-3-8-9V6zM8.5 12l2 2 5-5" /></svg
+        >Se precisar confirmar de novo, o valor só será debitado uma vez.
+      </p>
+      @if (error()) {
+        <div class="alert-error" tabindex="-1" appFocusOnRender role="alert" aria-live="polite">
+          {{ error() }}
+        </div>
+      }
+      <div class="actions">
+        <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="edit()">
+          Voltar e editar
+        </button>
+        <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="confirm()">
+          @if (busy()) {
+            <span class="spinner" aria-hidden="true"></span>
+          }
+          {{ error() ? 'Tentar de novo' : 'Confirmar transferência' }}
+        </button>
+      </div>
+    </div>
+  } @else if (receipt(); as item) {
+    <div class="reveal">
+      <h1 tabindex="-1" appFocusOnRender>
+        <span class="status-icon credit"
+          ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7" /></svg></span
+        >Transferência concluída
+      </h1>
+      @if (replayed()) {
+        <p class="replayed">Resposta repetida (idempotente)</p>
+      }
+      <app-receipt-details
+        [receipt]="item"
+        [sender]="session.user()?.displayName ?? null"
+        [recipient]="recipient()?.displayName ?? null"
+      />
+      <div class="actions">
+        <button class="btn btn-primary" type="button" (click)="reset()">Nova transferência</button>
+        <a class="btn btn-secondary" routerLink="/extrato">Ver extrato</a>
+        <a class="text-link" routerLink="/inicio">Ir para o início</a>
+      </div>
+    </div>
+  }
+</section>

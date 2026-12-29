@@ -53,35 +53,6 @@
       <p>Use a opção Transferir para simular o primeiro envio.</p>
     </div>
   } @else {
-    <ul class="reveal tabular-nums">
-      @for (entry of entries(); track entry.entryId) {
-        @let credit = entry.amountCents > 0;
-        <li class="row">
-          <div class="details">
-            <time [attr.datetime]="entry.createdAt">{{ timestamp(entry.createdAt) }}</time>
-            <strong>{{
-              entry.counterpartyHandle === 'issuer'
-                ? 'Crédito inicial'
-                : entry.counterpartyDisplayName || '@' + entry.counterpartyHandle
-            }}</strong>
-            @if (entry.description && entry.kind !== 'INITIAL_CREDIT') {
-              <p>{{ entry.description }}</p>
-            }
-          </div>
-          <div class="values">
-            <div [class]="credit ? 'credit' : 'debit'">
-              <span class="direction">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path [attr.d]="credit ? 'M6 18 18 6M6 7v11h11' : 'M6 18 18 6M7 6h11v11'" />
-                </svg>
-                {{ credit ? 'Crédito' : 'Débito' }}
-              </span>
-              <strong>{{ formatSignedBrl(entry.amountCents) }}</strong>
-            </div>
-            <span>Saldo após: {{ formatFictitiousBrl(entry.balanceAfterCents) }}</span>
-          </div>
-        </li>
-      }
-    </ul>
+    <app-entry-list [entries]="entries()" />
   }
 </section>
