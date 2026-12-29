@@ -7,7 +7,7 @@ import {
   TransferReceiptView,
   TransferResponse,
 } from './api.models';
-import { SessionService } from './session.service';
+import { mapApiError, SessionService } from './session.service';
 
 @Injectable({ providedIn: 'root' })
 export class TransferService {
@@ -68,8 +68,6 @@ export function mapTransferError(error: unknown): string {
   }
 
   switch (error.status) {
-    case 0:
-      return 'Sem conexão com o servidor. Confira se a API está ligada e tente novamente.';
     case 400:
       return 'Dados da transferência inválidos. Revise destinatário, valor e descrição.';
     case 401:
@@ -87,11 +85,9 @@ export function mapTransferError(error: unknown): string {
       if (detail.includes('idempotency')) {
         return 'Esta chave de segurança já foi usada com outros dados. Volte e revise os campos.';
       }
-      return 'Operação recusada pelas regras da carteira.';
+      return mapApiError(error);
     }
-    case 429:
-      return 'Muitas tentativas em sequência. Aguarde alguns segundos e tente novamente.';
     default:
-      return 'Erro inesperado no servidor. Tente novamente em instantes.';
+      return mapApiError(error);
   }
 }
