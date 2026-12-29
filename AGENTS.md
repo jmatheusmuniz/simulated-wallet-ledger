@@ -20,10 +20,10 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
 - **SQL explícito com `JdbcClient`** (sem JPA/Hibernate)
 - **PostgreSQL 18** (`postgres:18-alpine`, `PostgreSQL 18.7`) + **Flyway 12.11.0** (`flyway-database-postgresql`)
 - **Testcontainers 2.0.5** (`testcontainers-junit-jupiter`, `testcontainers-postgresql`, import `org.testcontainers.postgresql.PostgreSQLContainer` com `@ServiceConnection`)
-- **Angular 22** + **Angular Material** + **Vitest** (Etapas 7 e 8)
+- **Angular 22.3** + **Angular Material 22.3** + **TypeScript 6.0** + **Vitest 5.0** + **`@fontsource-variable/inter`** (Etapas 7 e 8)
 - **Maven Wrapper** (`./mvnw` / `mvnw.cmd`, Maven 3.9.16, `only-script`)
 - **JUnit Jupiter 6.1.3** + **Mockito** + **MockMvc**
-- **Docker** / Docker Compose + **GitHub Actions** (build Maven + Gitleaks)
+- **Docker** / Docker Compose + **GitHub Actions** (jobs `backend`, `frontend` e `secrets` com Gitleaks)
 
 ## Estado atual
 
@@ -37,13 +37,25 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
   - Pacote `identity/` (`AuthenticatedUser`, `IdentityRepository`, `IdentityService` com `TransactionTemplate` só após BCrypt, reserva de `demo_` e `issuer`, limite UTF-8 de 72 bytes também no login, `AuthController`), `security/` (`SecurityConfig`, `RateLimiter`, `ApiExceptionHandler`) e API de transferências (`TransferController`, `TransferReceiptView`, `TransferNotFoundException`).
   - Endpoints: `GET /api/csrf`, `POST /api/demo-sessions`, `POST /api/users`, `POST /api/session`, `DELETE /api/session`, `GET /api/me`, `GET /api/contacts`, `GET /api/recipients/{handle}`, `POST /api/transfers`, `GET /api/transfers/{id}` (retorna `404` para terceiros e nunca expõe o saldo da contraparte).
   - Testes: `RateLimiterTest`, `AuthAndAccessApiTest` (cobrindo `X-Forwarded-For` falsificado, `Secure` automático, `changeSessionId()`, handles reservados, fronteira de 72 bytes e limpeza de `XSRF-TOKEN`), `HealthEndpointTest` e `LedgerPermissionsIntegrationTest` (cobrindo `spring_session`).
-- **Etapa 6 concluída** (28/12/2026, branch `feat/statement-and-audit`, PR #7 via `ponytail-task-to-pr`):
-  - Pacote `statement/` (`StatementEntryView`, `StatementPage`, `StatementRepository` com duas variantes SQL sem parâmetro nulo para usar `ledger_entry_statement`, `StatementService` com paginação por cursor `before` + `limit` 1..100 e fetch `limit + 1`, `StatementController` em `GET /api/statement`).
-  - Pacote `audit/` (`AuditSummaryView`, `AuditRepository` com `INSERT ... SELECT` O(N) via `LEFT JOIN` e verificação de partidas dobradas em paridade com `V2__ledger_invariants.sql`, `AuditService` com `TransactionTemplate` em `ISOLATION_REPEATABLE_READ` e lock single-flight + cooldown `app.audit.reconciliation-min-interval-seconds`, `AuditController` público em `GET /api/audit/summary` expondo apenas totais).
-  - Testes: `StatementServiceTest`, `AuditServiceTest`, `StatementAndAuditApiTest` (paginação completa, saldo corrido, isolamento, cache da reconciliação, detecção de saldo corrompido, transação desbalanceada com triggers desabilitados só dentro da transação de teste e banco vazio) e `LedgerPermissionsIntegrationTest` (executando `AuditRepository.insertReconciliation()` como `wallet_app` e bloqueando `UPDATE`/`DELETE` em `reconciliation`).
-- **Próximo passo:** Etapa 7 — base do Angular 22 + Angular Material + Vitest (aviso de simulação, tela de entrada e início com saldo fictício).
+- **Etapa 6 concluída** (28/12/2026, PR #7 mergeado em `e7c39e0` com `ponytail-review (round 2): no findings`):
+  - Pacote `statement/` (`StatementEntryView`, `StatementPage`, `StatementRepository` com duas variantes SQL sem parâmetro nulo para usar `ledger_entry_statement` e timestamp `t.created_at` igual ao comprovante, `StatementService` com paginação por cursor `before` + `limit` 1..100 e fetch `limit + 1`, `StatementController` em `GET /api/statement`).
+  - Pacote `audit/` (`AuditSummaryView`, `AuditRepository` com `INSERT ... SELECT` O(N) via `LEFT JOIN` único sobre `ledger_transaction` e verificação de partidas dobradas em paridade com `V2__ledger_invariants.sql`, `AuditService` com `TransactionTemplate` em `ISOLATION_REPEATABLE_READ`, lock single-flight e relógio único `clock.instant()` gravado em `executed_at`, `AuditController` público em `GET /api/audit/summary` expondo apenas totais).
+  - Testes: `StatementServiceTest`, `AuditServiceTest`, `StatementAndAuditApiTest` (paginação completa, saldo corrido, isolamento, cache da reconciliação, detecção de saldo corrompido, transação desbalanceada e banco vazio) e `LedgerPermissionsIntegrationTest` (executando `AuditRepository.insertReconciliation(Instant)` como `wallet_app` e bloqueando `UPDATE`/`DELETE` em `reconciliation`).
+- **Etapa 7 concluída** (28/12/2026, branch `feat/angular-base`, PR #8 via `ponytail-task-to-pr`):
+  - Base **Angular 22.3** (standalone, signals, zoneless) + **Angular Material 22.3** + **TypeScript 6.0** + **Vitest 5.0** + `@fontsource-variable/inter` (self-hosted, compatível com CSP `default-src 'self'`), proxy `/api` e `/actuator` em `frontend/proxy.conf.json`, e job `frontend` no `.github/workflows/ci.yml` (`actions/setup-node` fixado por SHA, Node 24).
+  - Design **Terafox** documentado em `DESIGN.md` (implementado por Codex `gpt-6.3-astra` em `high`): azul-petróleo profundo, ciano suave, laranja quente, paisagem ilustrada com raposa e paralaxe, animações discretas com `prefers-reduced-motion`, ícones SVG inline e simulador interativo de partidas dobradas na entrada.
+  - `core/` (`api.models.ts`, `money.ts` em centavos inteiros + `utf8ByteLength`, `session.service.ts` com `XSRF-TOKEN` dinâmico e proteção contra respostas atrasadas, `statement.service.ts`, `auth.guard.ts`), `shared/` (`simulation-notice` obrigatório em todas as telas, `landscape`, `feedback`) e `pages/` (`entry`, `login` com toggle Entrar/Criar conta, `home` com saldo `"fictícios"` e 4 estados nos últimos 5 lançamentos, `placeholder` para rotas da Etapa 8).
+  - Verificação: 42/42 Vitest, build de produção sem avisos (373,47 kB raw), 87/87 backend e E2E real no Chromium contra Postgres 18 + Spring Boot + proxy do Angular (`Testar agora`, `Sair`, `Criar conta`, `Entrar`, sem erros de console/5xx/403 nem overflow em 1280 e 390 px).
+- **Próximo passo:** Etapa 8 — telas de transferência (dados, revisão e comprovante), extrato paginado completo e página pública de auditoria.
 
 ## Comandos
+
+Em `frontend/`:
+
+- Instalar dependências: `npm ci`
+- Dev server (com proxy `/api` e `/actuator` para `127.0.0.1:8080`): `npm start`
+- Testes unitários (Vitest): `npm test -- --watch=false`
+- Build de produção: `npm run build`
 
 Em `backend/`:
 
@@ -154,11 +166,30 @@ docs/
   decisions/
     0002-ordered-row-locking.md
     0004-idempotency.md
+frontend/
+  angular.json / package.json / package-lock.json / proxy.conf.json / tsconfig*.json
+  public/favicon.ico
+  src/
+    index.html / main.ts / styles.scss
+    app/
+      app.config.ts / app.routes.ts / app.ts / app.html / app.scss / app.spec.ts
+      core/
+        api.models.ts / auth.guard.ts / money.ts / session.service.ts / statement.service.ts (+ *.spec.ts)
+      shared/
+        feedback.ts
+        landscape/
+        simulation-notice/ (+ simulation-notice.spec.ts)
+      pages/
+        entry/ (+ entry-page.spec.ts)
+        home/ (+ home-page.spec.ts)
+        login/ (+ login-page.spec.ts)
+        placeholder/
 .env.example
 .gitattributes
 .gitignore
 AGENTS.md
 CLAUDE.md
+DESIGN.md
 compose.yaml
 LICENSE
 ```
@@ -166,7 +197,6 @@ LICENSE
 Prevista nas próximas etapas:
 
 ```
-frontend/      Angular 22 + Angular Material + Vitest
 docs/          demais ADRs e diagramas
 Dockerfile
 README.md
@@ -182,3 +212,4 @@ SECURITY.md
 - **Dinheiro em centavos:** valores monetários são sempre inteiros em centavos (`long` no Java, `bigint` no SQL). Nunca usar `double` ou `float`.
 - **Fluxo por etapa:** uma etapa por vez, na ordem do plano. Ao final de cada etapa, explicar o código na ordem de leitura e fazer 3 perguntas de entrevista no chat.
 - **Git / PRs:** a partir da Etapa 4, seguir o fluxo **`ponytail-task-to-pr`**: branch dedicada, commits separados (sem force push), push, PR aberto no GitHub e loop de `ponytail-review` com subagente novo e independente até zerar achados (máx. 10 rodadas), respondendo e resolvendo threads no GitHub. **O merge na `main` é sempre do dono** (nada vai direto para a `main`).
+- **Design e animações:** usar **Codex `gpt-6.3-astra` (`high`)** para design de interface e animações (preferência definida pelo dono na Etapa 7).
