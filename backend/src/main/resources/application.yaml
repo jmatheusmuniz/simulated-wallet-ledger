@@ -1,6 +1,24 @@
+server:
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        name: WALLET_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
 spring:
   application:
     name: simulated-wallet-ledger
+  mvc:
+    problemdetails:
+      enabled: true
+  session:
+    store-type: jdbc
+    timeout: 24h
+    jdbc:
+      initialize-schema: never
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/wallet}
     username: ${SPRING_DATASOURCE_USERNAME:wallet_owner}
@@ -10,6 +28,12 @@ spring:
       minimum-idle: 0
   flyway:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
+
+app:
+  rate-limit:
+    window-seconds: ${APP_RATE_LIMIT_WINDOW_SECONDS:60}
+    auth-max-requests: ${APP_RATE_LIMIT_AUTH_MAX_REQUESTS:20}
+    recipient-max-requests: ${APP_RATE_LIMIT_RECIPIENT_MAX_REQUESTS:60}
 
 management:
   endpoints:

@@ -7,3 +7,4 @@ grant usage on schema public to wallet_app;
 grant select, insert on app_user, account, ledger_transaction, ledger_entry, idempotency_key, reconciliation to wallet_app;
 grant update (balance_cents)  on account         to wallet_app;
 grant update (transaction_id) on idempotency_key to wallet_app;
+grant select, insert, update, delete on spring_session, spring_session_attributes to wallet_app;
