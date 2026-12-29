@@ -49,15 +49,15 @@ class TransferConcurrencyIntegrationTest {
     @Test
     void orderedLockingTransferPreservesAllInvariantsUnderConcurrency() throws InterruptedException {
         long issuerId = createIssuerAccount();
-        List<Long> accountIds = new ArrayList<>(ACCOUNT_COUNT);
+        List<CustomerAccount> accounts = new ArrayList<>(ACCOUNT_COUNT);
         for (int i = 0; i < ACCOUNT_COUNT; i++) {
-            long accountId = createCustomerAccount("user_" + i, "User " + i);
-            accountIds.add(accountId);
+            CustomerAccount account = createCustomerAccount("user_" + i, "User " + i);
+            accounts.add(account);
             transferService.issueInitialCredit(
-                    issuerId, accountId, Money.ofCents(INITIAL_BALANCE_CENTS), "initial credit");
+                    issuerId, account.accountId(), Money.ofCents(INITIAL_BALANCE_CENTS), "initial credit");
         }
 
-        List<TransferRequest> requests = generateRequests(accountIds);
+        List<TransferRequest> requests = generateRequests(accounts);
         AtomicInteger succeeded = new AtomicInteger();
         AtomicInteger insufficientFunds = new AtomicInteger();
         AtomicInteger deadlocks = new AtomicInteger();
@@ -72,8 +72,10 @@ class TransferConcurrencyIntegrationTest {
                         semaphore.acquire();
                         try {
                             transferService.transfer(
-                                    request.fromId(),
-                                    request.toId(),
+                                    request.from().userId(),
+                                    UUID.randomUUID(),
+                                    request.from().accountId(),
+                                    request.to().accountId(),
                                     Money.ofCents(request.amountCents()),
                                     "ordered"
                             );
@@ -128,11 +130,11 @@ class TransferConcurrencyIntegrationTest {
     @Test
     void orderedLockingAvoidsDeadlocksOnOppositeTransfers() throws InterruptedException {
         long issuerId = createIssuerAccount();
-        long anaId = createCustomerAccount("ana", "Ana");
-        long brunoId = createCustomerAccount("bruno", "Bruno");
+        CustomerAccount ana = createCustomerAccount("ana", "Ana");
+        CustomerAccount bruno = createCustomerAccount("bruno", "Bruno");
 
-        transferService.issueInitialCredit(issuerId, anaId, Money.ofCents(1_000_000L), "seed ana");
-        transferService.issueInitialCredit(issuerId, brunoId, Money.ofCents(1_000_000L), "seed bruno");
+        transferService.issueInitialCredit(issuerId, ana.accountId(), Money.ofCents(1_000_000L), "seed ana");
+        transferService.issueInitialCredit(issuerId, bruno.accountId(), Money.ofCents(1_000_000L), "seed bruno");
 
         int total = 200;
         CountDownLatch ready = new CountDownLatch(total);
@@ -144,15 +146,22 @@ class TransferConcurrencyIntegrationTest {
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < total; i++) {
-                long fromId = (i % 2 == 0) ? anaId : brunoId;
-                long toId = (i % 2 == 0) ? brunoId : anaId;
+                CustomerAccount from = (i % 2 == 0) ? ana : bruno;
+                CustomerAccount to = (i % 2 == 0) ? bruno : ana;
                 executor.submit(() -> {
                     ready.countDown();
                     try {
                         start.await();
                         semaphore.acquire();
                         try {
-                            transferService.transfer(fromId, toId, Money.ofCents(100L), "opposite");
+                            transferService.transfer(
+                                    from.userId(),
+                                    UUID.randomUUID(),
+                                    from.accountId(),
+                                    to.accountId(),
+                                    Money.ofCents(100L),
+                                    "opposite"
+                            );
                             succeeded.incrementAndGet();
                         } finally {
                             semaphore.release();
@@ -229,27 +238,28 @@ class TransferConcurrencyIntegrationTest {
                 .query(Long.class).single();
     }
 
-    private long createCustomerAccount(String handle, String displayName) {
+    private CustomerAccount createCustomerAccount(String handle, String displayName) {
         UUID userId = jdbc.sql("insert into app_user (handle, display_name) values (:handle, :name) returning id")
                 .param("handle", handle)
                 .param("name", displayName)
                 .query(UUID.class).single();
-        return jdbc.sql("insert into account (user_id, kind) values (:userId, 'CUSTOMER') returning id")
+        long accountId = jdbc.sql("insert into account (user_id, kind) values (:userId, 'CUSTOMER') returning id")
                 .param("userId", userId)
                 .query(Long.class).single();
+        return new CustomerAccount(userId, accountId);
     }
 
-    private List<TransferRequest> generateRequests(List<Long> accountIds) {
+    private List<TransferRequest> generateRequests(List<CustomerAccount> accounts) {
         Random random = new Random(SEED);
         List<TransferRequest> requests = new ArrayList<>(TRANSFER_COUNT);
         for (int i = 0; i < TRANSFER_COUNT; i++) {
-            int fromIdx = random.nextInt(accountIds.size());
+            int fromIdx = random.nextInt(accounts.size());
             int toIdx;
             do {
-                toIdx = random.nextInt(accountIds.size());
+                toIdx = random.nextInt(accounts.size());
             } while (toIdx == fromIdx);
             long amountCents = 100L + random.nextInt(19_901);
-            requests.add(new TransferRequest(accountIds.get(fromIdx), accountIds.get(toIdx), amountCents));
+            requests.add(new TransferRequest(accounts.get(fromIdx), accounts.get(toIdx), amountCents));
         }
         return requests;
     }
@@ -265,7 +275,10 @@ class TransferConcurrencyIntegrationTest {
         return false;
     }
 
-    private record TransferRequest(long fromId, long toId, long amountCents) {
+    private record CustomerAccount(UUID userId, long accountId) {
+    }
+
+    private record TransferRequest(CustomerAccount from, CustomerAccount to, long amountCents) {
     }
 
     private record LedgerCheck(

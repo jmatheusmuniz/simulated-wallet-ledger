@@ -65,12 +65,6 @@ public class TransferService {
     }
 
     @Transactional
-    public TransferResult transfer(long fromAccountId, long toAccountId, Money amount, String description) {
-        String normalizedDescription = validateMoveInputs(fromAccountId, toAccountId, amount, description);
-        return executeMove(fromAccountId, toAccountId, amount, normalizedDescription, TX_TRANSFER, null);
-    }
-
-    @Transactional
     public TransferResult issueInitialCredit(
             long issuerAccountId,
             long customerAccountId,
@@ -114,7 +108,7 @@ public class TransferService {
             if (!KIND_CUSTOMER.equals(from.kind()) || !KIND_CUSTOMER.equals(to.kind())) {
                 throw new InvalidTransferException("Transfers are only allowed between customer accounts");
             }
-            if (expectedOwnerUserId != null && !expectedOwnerUserId.equals(from.userId())) {
+            if (!expectedOwnerUserId.equals(from.userId())) {
                 throw new InvalidTransferException("Source account does not belong to user");
             }
             if (from.balanceCents() < amount.cents()) {

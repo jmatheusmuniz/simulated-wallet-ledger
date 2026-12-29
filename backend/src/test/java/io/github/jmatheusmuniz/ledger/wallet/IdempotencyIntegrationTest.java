@@ -92,10 +92,7 @@ class IdempotencyIntegrationTest {
 
         TransferResult expectedReceipt = results.getFirst().receipt();
         for (TransferExecution execution : results) {
-            assertEquals(expectedReceipt.transactionId(), execution.receipt().transactionId());
-            assertEquals(expectedReceipt.fromBalanceAfterCents(), execution.receipt().fromBalanceAfterCents());
-            assertEquals(expectedReceipt.toBalanceAfterCents(), execution.receipt().toBalanceAfterCents());
-            assertEquals(expectedReceipt.createdAt(), execution.receipt().createdAt());
+            assertEquals(expectedReceipt, execution.receipt());
         }
 
         assertEquals(1L, count("select count(*) from ledger_transaction where kind = 'TRANSFER'"));
