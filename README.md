@@ -111,6 +111,8 @@ docker compose up -d --wait postgres
 npm ci && npm start
 ```
 
+Then open `http://localhost:4200` (the Angular dev server proxies `/api` and `/actuator` to `http://127.0.0.1:8080`).
+
 Windows PowerShell uses `.\mvnw.cmd` instead of `./mvnw`.
 
 ## Reproducing the concurrency test
