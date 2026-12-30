@@ -1,5 +1,4 @@
-# Local planning file (contains personal notes — never commit to public repo)
-2 - Carteira digital simulada - plano.md
+# Local planning notes
 *- plano.md
 
 # Secrets
@@ -13,7 +12,7 @@ backend/target/
 *.jar
 *.war
 
-# Frontend / Node (upcoming stages)
+# Frontend / Node
 node_modules/
 frontend/node_modules/
 frontend/dist/

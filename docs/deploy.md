@@ -36,7 +36,7 @@ Keeping both Render and Neon in Virginia matters: each transfer executes multipl
 
 > **Note on proxy headers:** `server.forward-headers-strategy: native` trusts Tomcat's default internal proxy ranges. Before relying on client IP rate limiting behind Render, verify which remote address Tomcat resolves for incoming requests through Render's load balancer.
 
-> **Note on cold starts:** Render sleeps free instances after 15 minutes idle and Neon suspends after 5 minutes idle. `minimum-idle: 0`, `idle-timeout: 60000`, `keepalive-time: 0`, `spring.session.jdbc.cleanup-cron: "-"`, and `management.health.db.enabled: false` prevent background pings from keeping Neon awake. Measure the real cold-start time with `scripts/smoke-test.mjs` and document it in the README.
+> **Note on cold starts:** Render sleeps free instances after 15 minutes idle and Neon suspends after 5 minutes idle. `minimum-idle: 0`, `idle-timeout: 60000`, `keepalive-time: 0`, `spring.session.jdbc.cleanup-cron: "-"`, and `management.health.db.enabled: false` prevent background pings from keeping Neon awake. Run `scripts/smoke-test.mjs` after deploys to verify wake-up latency, `X-App-Revision`, and `GET /api/audit/summary`.
 
 ## 3. Configure GitHub Actions Secrets & Variable
 
