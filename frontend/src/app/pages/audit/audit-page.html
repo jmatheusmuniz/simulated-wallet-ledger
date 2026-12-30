@@ -97,9 +97,19 @@
   <section class="surface-card concurrency">
     <h2>Teste de concorrência</h2>
     <p>
-      O teste vai simular 10.000 transferências em paralelo e conferir se os saldos continuam
-      corretos. O relatório automático em HTML será publicado no GitHub Pages na Etapa 10.
+      O teste envia 10.000 transferências concorrentes pela API e repete 1.000 delas com a mesma
+      chave de idempotência. No fim, confere se a soma dos saldos continua igual e se nenhuma
+      repetição moveu dinheiro fictício de novo.
     </p>
+    <a
+      class="text-link"
+      href="https://jmatheusmuniz.github.io/simulated-wallet-ledger/"
+      target="_blank"
+      rel="noopener noreferrer"
+      >Ver relatório de concorrência<span class="sr-only"> (abre em nova aba)</span
+      ><svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14 4h6v6m0-6-9 9M18 14v6H4V6h6" /></svg
+    ></a>
   </section>
   <div class="actions">
     @if (session.isAuthenticated()) {

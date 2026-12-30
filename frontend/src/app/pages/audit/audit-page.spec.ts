@@ -50,7 +50,12 @@ describe('AuditPage', () => {
     expect(root.textContent).toContain('29/12/2026 10:25');
     expect(root.querySelectorAll('dd')).toHaveLength(6);
     expect(root.querySelector('a[href="/entrar"]')).toBeTruthy();
-    expect(root.textContent).toContain('Etapa 10');
+    const report = root.querySelector(
+      'a[href="https://jmatheusmuniz.github.io/simulated-wallet-ledger/"]',
+    )!;
+    expect(report.textContent).toContain('Ver relatório de concorrência');
+    expect(report.getAttribute('target')).toBe('_blank');
+    expect(report.getAttribute('rel')).toBe('noopener noreferrer');
   });
   it('never redirects on public errors and allows retry', async () => {
     const { get, start, root, navigate, settle } = setup();
