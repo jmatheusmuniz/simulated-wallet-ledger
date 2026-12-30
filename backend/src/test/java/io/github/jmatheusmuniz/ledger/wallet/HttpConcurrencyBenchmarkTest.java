@@ -1,5 +1,6 @@
 package io.github.jmatheusmuniz.ledger.wallet;
 
+import com.zaxxer.hikari.HikariDataSource;
 import io.github.jmatheusmuniz.ledger.TestcontainersConfiguration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,9 @@ class HttpConcurrencyBenchmarkTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private HikariDataSource dataSource;
+
     @Test
     void runsNaiveBaselineAndConcurrentHttpProofAndWritesReport() throws Exception {
         int uniqueTransfers = intProp("benchmark.transfers", 10_000);
@@ -110,7 +114,7 @@ class HttpConcurrencyBenchmarkTest {
         ConcurrentLinkedQueue<String> errorSamples = new ConcurrentLinkedQueue<>();
         Semaphore semaphore = new Semaphore(maxInFlight);
 
-        long deadlocksBefore = queryDatabaseDeadlocks();
+        long deadlocksBefore = queryDatabaseDeadlocks(false);
         long startNanos = System.nanoTime();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int idx = 0; idx < specs.size(); idx++) {
@@ -163,11 +167,7 @@ class HttpConcurrencyBenchmarkTest {
 
         LedgerCheck check = checkLedgerInvariants();
         boolean auditHealthy = fetchAuditHealthy(client, baseUrl, errorSamples);
-        if (unexpectedErrors.get() > 0) {
-            // Allow PostgreSQL's 500 ms idle stats timer to flush deadlock counters from pooled backends.
-            Thread.sleep(600);
-        }
-        long deadlocksAfter = queryDatabaseDeadlocks();
+        long deadlocksAfter = queryDatabaseDeadlocks(true);
         long deadlocks = Math.max(0L, deadlocksAfter - deadlocksBefore);
 
         // Phase A: intentionally broken naive baseline (does not fail the suite).
@@ -432,8 +432,35 @@ class HttpConcurrencyBenchmarkTest {
         return xsrf;
     }
 
-    private long queryDatabaseDeadlocks() {
+    private long queryDatabaseDeadlocks(boolean flushPool) {
+        if (flushPool) {
+            // Evict pooled backends so pgstat_shutdown_hook flushes pending deadlock counters immediately.
+            dataSource.getHikariPoolMXBean().softEvictConnections();
+        }
         Long count = tx.execute(status -> {
+            if (flushPool) {
+                long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                while (System.nanoTime() < deadlineNanos) {
+                    jdbc.sql("select pg_stat_clear_snapshot()").query((rs, rowNum) -> 0).single();
+                    int others = jdbc.sql("""
+                                    select count(*) from pg_stat_activity
+                                     where datname = current_database()
+                                       and backend_type = 'client backend'
+                                       and pid <> pg_backend_pid()
+                                    """)
+                            .query(Integer.class)
+                            .single();
+                    if (others == 0) {
+                        break;
+                    }
+                    try {
+                        Thread.sleep(25);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
             jdbc.sql("select pg_stat_clear_snapshot()").query((rs, rowNum) -> 0).single();
             return jdbc.sql("select coalesce(deadlocks, 0) from pg_stat_database where datname = current_database()")
                     .query(Long.class)
