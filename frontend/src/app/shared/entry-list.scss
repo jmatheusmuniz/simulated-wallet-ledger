@@ -63,9 +63,3 @@ strong {
     text-align: left;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .row-link:hover .chevron,
-  .row-link:focus-visible .chevron {
-    transform: none;
-  }
-}

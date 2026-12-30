@@ -69,7 +69,7 @@ The two pages of the [fox emblem](frontend/public/ledger.svg) mirror the debit a
 | Preset | Timing | Movement | Use |
 |---|---|---|---|
 | `fade_up` | 260ms (220ms on example amounts) | rise 10px | `.reveal`, amounts in the entry example |
-| `stagger_up` | 320ms, 30ms steps, 210ms cap | rise 12px from scale 0.98 | statement rows and audit cells (`.stagger-up`; items after the 8th start at once) |
+| `stagger_up` | 320ms, 30ms steps, 210ms cap | rise 12px from scale 0.98 | statement rows and audit cells (`.stagger-up`; items from the 8th onward wait 210ms) |
 | `glass_reveal` | 300ms | scale 0.97 to 1 (0.95 in the original) | main panels (`.glass-reveal`) |
 | `pop_in` | 280ms, `out_back` | scale 0.86 and 4px | success icon, with the drawn check |
 | `slide_in` | 240ms | from 10px left | the display name field and inline validation (`.slide-in`) |
@@ -77,7 +77,7 @@ The two pages of the [fox emblem](frontend/public/ledger.svg) mirror the debit a
 | `shake` | 380ms | 7px, damped | error alerts |
 | `press_compress` | 110ms | scale 0.95 and 1.5px down | every button and link control |
 | `hover_nudge` | 160ms | 3px right | the icon inside a button; the button itself never moves on hover |
-| `tap_pop` | 210ms | scale 1.08 at 38% | selected chips and icon button glyphs |
+| `tap_pop` | 210ms | scale 1.08 at 38% | selected chips |
 | `ripple_expand` | 620ms | 10px ring that fades out | buttons, on release |
 
 - **Focal moment:** changing the amount in the entry example tilts the balance beam and lets it settle level (`-1.8deg`, `0.9deg`, `0deg` in `360ms`). The debit and credit text changes at once; amounts are never interpolated.
