@@ -55,7 +55,7 @@ Na raiz:
 - Validar Compose: `docker compose config`
 - Smoke test: `node scripts/smoke-test.mjs http://127.0.0.1:8080`
 - Testar e gerar relatório HTML de concorrência: `node --test scripts/generate-concurrency-report.test.mjs && node scripts/generate-concurrency-report.mjs reports/concurrency/report.json reports/concurrency/site`
-- Conferir migrações: `./mvnw -f backend/pom.xml flyway:info -Dflyway.url=jdbc:postgresql://127.0.0.1:5432/wallet -Dflyway.user=wallet_owner -Dflyway.password=wallet_dev_password`
+- Conferir migrações: `./backend/mvnw -f backend/pom.xml flyway:info -Dflyway.url=jdbc:postgresql://127.0.0.1:5432/wallet -Dflyway.user=wallet_owner -Dflyway.password=wallet_dev_password`
 
 Notas técnicas:
 
