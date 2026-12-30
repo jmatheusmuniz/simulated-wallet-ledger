@@ -34,7 +34,7 @@
     }
     <app-simulation-notice variant="banner" />
   </div>
-  <figure class="surface-card tabular-nums">
+  <figure class="surface-card tabular-nums" appSurfaceSheen>
     <app-landscape />
     <figcaption>Exemplo ilustrativo de partidas dobradas</figcaption>
     <div class="equation">
@@ -53,8 +53,8 @@
           >
           <strong>{{ formatSignedBrl(value) }}</strong>
         </div>
+        <div class="beam" aria-hidden="true"></div>
       }
-      <div class="beam" aria-hidden="true"></div>
       <div class="total">Soma <strong>R$ 0,00</strong></div>
     </div>
     <div class="adjust">

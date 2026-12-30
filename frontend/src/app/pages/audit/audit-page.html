@@ -27,7 +27,7 @@
       </div>
     }
     @if (summary(); as item) {
-      <section class="surface-card reveal">
+      <section class="surface-card glass-reveal" appSurfaceSheen>
         @if (item.healthy) {
           <div class="status credit" role="status">
             <span class="status-icon credit"
@@ -51,7 +51,7 @@
           </div>
         }
         <dl>
-          <div>
+          <div class="stagger-up">
             <dt>Última conferência</dt>
             <dd>
               <time [attr.datetime]="item.executedAt">{{
@@ -59,27 +59,27 @@
               }}</time>
             </dd>
           </div>
-          <div>
+          <div class="stagger-up">
             <dt>Soma geral</dt>
             <dd>{{ formatBrlCents(item.totalCents) }}</dd>
           </div>
-          <div>
+          <div class="stagger-up">
             <dt>Contas divergentes</dt>
             <dd [class.debit]="item.mismatchedAccounts > 0">
               {{ count.format(item.mismatchedAccounts) }}
             </dd>
           </div>
-          <div>
+          <div class="stagger-up">
             <dt>Transações que não fecham</dt>
             <dd [class.debit]="item.unbalancedTransactions > 0">
               {{ count.format(item.unbalancedTransactions) }}
             </dd>
           </div>
-          <div>
+          <div class="stagger-up">
             <dt>Contas conferidas</dt>
             <dd>{{ count.format(item.accounts) }}</dd>
           </div>
-          <div>
+          <div class="stagger-up">
             <dt>Transações registradas</dt>
             <dd>{{ count.format(item.transactions) }}</dd>
           </div>
@@ -94,7 +94,7 @@
       </div>
     }
   </div>
-  <section class="surface-card concurrency">
+  <section class="surface-card concurrency" appSurfaceSheen>
     <h2>Teste de concorrência</h2>
     <p>
       O teste envia 10.000 transferências concorrentes pela API e repete 1.000 delas com a mesma

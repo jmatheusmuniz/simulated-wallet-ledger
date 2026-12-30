@@ -6,10 +6,11 @@ import { mapApiError, SessionService } from '../../core/session.service';
 import { StatementService } from '../../core/statement.service';
 import { EntryList } from '../../shared/entry-list';
 import { injectExpiredSessionHandler } from '../../shared/expired-session';
+import { SurfaceSheen } from '../../shared/surface-sheen';
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, EntryList],
+  imports: [RouterLink, EntryList, SurfaceSheen],
   templateUrl: './home-page.html',
   styleUrl: './home-page.scss',
 })

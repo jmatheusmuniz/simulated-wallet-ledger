@@ -29,7 +29,7 @@ ul {
 }
 .chevron {
   color: var(--color-muted);
-  transition: transform var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duration-fast) var(--ease-out-cubic);
 }
 .details,
 .values {

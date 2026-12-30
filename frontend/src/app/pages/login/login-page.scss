@@ -28,6 +28,7 @@ small {
 }
 .invalid {
   color: var(--color-debit);
+  animation: input-slide-in 240ms var(--ease-out-cubic);
 }
 
 .password {

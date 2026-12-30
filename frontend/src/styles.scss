@@ -30,6 +30,11 @@
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  // Motion presets ported from BamboUI (github.com/Scrakk-Team/bamboui, Apache-2.0): curves, durations and keyframe values only.
+  --ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-in-cubic: cubic-bezier(0.32, 0, 0.67, 0);
+  --ease-ripple: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-fast: 160ms;
   --duration-standard: 220ms;
 
@@ -98,6 +103,32 @@ a {
   box-shadow: var(--shadow-card);
 }
 
+.surface-sheen {
+  position: relative;
+  isolation: isolate;
+  // z-index -1 inside the isolated card paints over its background and under its content.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: radial-gradient(
+      320px circle at var(--sheen-x, 50%) var(--sheen-y, 50%),
+      rgba(161, 205, 216, 0.08),
+      transparent 68%
+    );
+    opacity: var(--sheen-on, 0);
+    transition: opacity 220ms var(--ease-out-cubic);
+    pointer-events: none;
+  }
+}
+@media (hover: none) {
+  .surface-sheen::before {
+    display: none;
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -115,59 +146,36 @@ a {
   cursor: pointer;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .btn:not(.skip),
-  .segmented button,
-  .text-link,
-  nav a,
-  .icon-button,
-  .brand {
-    transition:
-      translate 160ms var(--ease-standard),
-      scale 160ms var(--ease-standard),
-      color 160ms,
-      background-color 160ms,
-      border-color 160ms;
-    &:active:not(:disabled) {
-      translate: 0 1px;
-      scale: 0.96;
-    }
-  }
-  .btn svg {
-    transition: transform 180ms var(--ease-standard);
-  }
-  @media (hover: hover) {
-    .btn:not(.skip, :disabled, :active):hover {
-      translate: 0 -2px;
-    }
-    .btn:hover svg {
-      transform: translateX(3px);
-    }
-    .text-link:hover {
-      translate: 0 -1px;
-    }
-  }
-}
-
 .btn:not(.skip),
 .segmented button,
 nav a,
 .icon-button {
   position: relative;
   isolation: isolate;
+  // The tint shows on press, then spreads as a fading ring on release, so quick clicks still ripple.
   &::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background: currentColor;
+    box-shadow: 0 0 0 10px var(--ripple, currentColor);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 240ms ease-out;
+    transition:
+      opacity 620ms ease-out,
+      box-shadow 620ms var(--ease-ripple);
   }
   &:active:not(:disabled)::after {
     opacity: 0.16;
+    box-shadow: 0 0 0 0 var(--ripple, currentColor);
     transition-duration: 0ms;
+  }
+  // Keeps the original hit area while the control shrinks, so clicks near an edge are not lost.
+  &:active:not(:disabled)::before {
+    content: '';
+    position: absolute;
+    inset: -4px -3%;
   }
 }
 
@@ -198,6 +206,8 @@ nav a,
 .btn-primary {
   background: var(--color-accent);
   color: var(--color-on-primary);
+  // Dark text would make the ring vanish on the dark page.
+  --ripple: var(--color-accent);
   font-weight: 675;
   box-shadow:
     inset 0 1px #ffffff40,
@@ -206,6 +216,9 @@ nav a,
 
 .btn-primary:hover:not(:disabled) {
   background: var(--color-ink-active);
+  box-shadow:
+    inset 0 1px #ffffff40,
+    0 8px 20px -4px #071012a6;
 }
 
 .btn-secondary {
@@ -217,6 +230,7 @@ nav a,
 .btn-secondary:hover:not(:disabled) {
   background: #254147;
   border-color: var(--color-link);
+  box-shadow: 0 6px 14px -4px #071012a6;
 }
 
 .alert-error {
@@ -232,7 +246,7 @@ nav a,
   color: var(--color-debit);
   font-size: 0.875rem;
   line-height: 1.45;
-  animation: shake 320ms var(--ease-standard);
+  animation: shake 380ms var(--ease-out-cubic);
 }
 
 h1,
@@ -306,7 +320,6 @@ svg {
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: var(--color-border-strong);
-  transition: text-decoration-color var(--duration-fast) var(--ease-standard);
 
   &:hover {
     text-decoration-color: currentColor;
@@ -380,13 +393,43 @@ input {
     font-weight: 550;
     min-height: 40px;
     border-radius: 6px;
-    transition: color var(--duration-fast) var(--ease-standard);
 
     &:hover,
     &[aria-pressed='true'] {
       color: var(--color-ink);
     }
   }
+}
+
+.btn:not(.skip),
+.segmented button,
+.text-link,
+nav a,
+.icon-button,
+.brand {
+  transition:
+    translate 110ms var(--ease-out-cubic),
+    scale 110ms var(--ease-out-cubic),
+    color 160ms,
+    background-color 160ms,
+    border-color 160ms,
+    box-shadow 160ms,
+    text-decoration-color 160ms;
+  &:active:not(:disabled) {
+    translate: 0 1.5px;
+    scale: 0.95;
+  }
+}
+.btn svg {
+  transition: transform 160ms var(--ease-out-cubic);
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) svg {
+    transform: translateX(3px);
+  }
+}
+.icon-button:active:not(:disabled) svg {
+  animation: tap-pop 210ms;
 }
 
 main > router-outlet + * {
@@ -406,7 +449,22 @@ main.returning {
 
 .reveal {
   display: block;
-  animation: reveal var(--duration-standard) var(--ease-enter);
+  animation: fade-up 260ms var(--ease-out-cubic);
+}
+.glass-reveal {
+  animation: glass-reveal 300ms var(--ease-out-cubic);
+}
+.slide-in {
+  animation: input-slide-in 240ms var(--ease-out-cubic);
+}
+.stagger-up {
+  animation: stagger-up 320ms var(--ease-out-cubic) backwards;
+}
+// Items 2 to 8 cascade in 30ms steps. Later items start at once.
+@for $i from 2 through 8 {
+  .stagger-up:nth-child(#{$i}) {
+    animation-delay: ($i - 1) * 30ms;
+  }
 }
 
 .spinner {
@@ -447,10 +505,59 @@ main.returning {
   }
 }
 
-@keyframes reveal {
+@keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
+  }
+}
+@keyframes glass-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes input-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+@keyframes stagger-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86) translateY(4px);
+  }
+}
+@keyframes scale-fade {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(8px);
+  }
+}
+@keyframes dismiss {
+  to {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+}
+@keyframes tap-pop {
+  0% {
+    transform: scale(1);
+    animation-timing-function: var(--ease-out-back);
+  }
+  38% {
+    transform: scale(1.08);
+    animation-timing-function: var(--ease-out-cubic);
+  }
+  100% {
+    transform: scale(1);
   }
 }
 
@@ -459,27 +566,17 @@ main.returning {
   100% {
     transform: translateX(0);
   }
-  20% {
-    transform: translateX(-8px);
+  13% {
+    transform: translateX(-7px);
   }
-  40% {
-    transform: translateX(8px);
+  34% {
+    transform: translateX(7px);
   }
-  60% {
-    transform: translateX(-4px);
+  55% {
+    transform: translateX(-4.5px);
   }
-  80% {
-    transform: translateX(4px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
+  76% {
+    transform: translateX(2.5px);
   }
 }
 
@@ -567,6 +664,9 @@ main.returning {
   border-radius: 50%;
   background: var(--tint);
 }
+.status-icon.credit {
+  animation: pop-in 280ms var(--ease-out-back);
+}
 .status-icon.credit path {
   stroke-dasharray: 24;
   animation: draw-check 320ms 80ms var(--ease-standard) backwards;
@@ -592,5 +692,53 @@ main.returning {
   }
   .ledger-details dd {
     text-align: left;
+  }
+}
+
+// Movement stops, brief color and opacity feedback stays. The transform resets are scoped on purpose:
+// the skip link, the segmented control and the landscape SVG are positioned with transforms.
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .btn:not(.skip),
+  .segmented button,
+  .text-link,
+  nav a,
+  .icon-button,
+  .brand,
+  .row-link,
+  input {
+    &,
+    &::after {
+      transition:
+        color 120ms ease-out,
+        background-color 120ms ease-out,
+        border-color 120ms ease-out,
+        opacity 120ms ease-out !important;
+    }
+    &::after {
+      box-shadow: none !important;
+    }
+    &,
+    svg {
+      transform: none !important;
+      translate: none !important;
+      scale: none !important;
+    }
+  }
+  .surface-sheen::before {
+    display: none;
+  }
+  // A still ellipsis reads as "in progress" where a frozen ring would look broken.
+  .spinner {
+    border: 0;
+    border-radius: 0;
+    background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 50% / 33.33% 4px
+      repeat-x;
   }
 }

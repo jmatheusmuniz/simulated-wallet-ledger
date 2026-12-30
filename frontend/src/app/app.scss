@@ -59,7 +59,6 @@ nav a:not(.btn) {
   font-size: 0.875rem;
   font-weight: 500;
   border-radius: var(--radius-md);
-  transition: background-color var(--duration-fast) var(--ease-standard);
   &:hover,
   &.active {
     color: var(--color-ink);
@@ -169,8 +168,8 @@ footer {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
   animation:
-    reveal 240ms var(--ease-enter),
-    dissolve 180ms 2420ms ease-in forwards;
+    scale-fade 240ms var(--ease-out-cubic),
+    dismiss 180ms 2420ms var(--ease-in-cubic) forwards;
 }
 .confirmation svg path {
   stroke-dasharray: 16;
@@ -179,11 +178,5 @@ footer {
 @keyframes tick {
   from {
     stroke-dashoffset: 16;
-  }
-}
-@keyframes dissolve {
-  to {
-    opacity: 0;
-    transform: translateY(5px);
   }
 }

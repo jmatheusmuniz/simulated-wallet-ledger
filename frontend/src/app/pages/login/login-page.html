@@ -1,4 +1,4 @@
-<section class="surface-card">
+<section class="surface-card glass-reveal">
   <h1>Conta de estudo</h1>
   <div class="segmented" role="group" aria-label="Acesso à conta" [class.second]="creating()">
     <button
@@ -51,7 +51,7 @@
       </small>
     </div>
     @if (creating()) {
-      <div class="reveal">
+      <div class="slide-in">
         <label for="displayName">Nome de exibição <span>(opcional)</span></label>
         <input
           id="displayName"
