@@ -51,12 +51,18 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
   - `shared/`: `entry-list`, `receipt-details`, `signed-amount`, `focus-on-render` e `expired-session`.
   - `pages/` (Terafox por Codex `gpt-6.3-astra` em `high`): `/transferir` (`TransferPage`), `/comprovante/:id` (`ReceiptPage`), `/extrato` (`StatementPage`), `/auditoria` (`AuditPage`, pública) e `HomePage` com links para `/comprovante/:id`; `pages/placeholder/` removido.
   - Verificação: 102/102 Vitest (15 arquivos), build de produção sem avisos (402,56 kB raw, zero `<style>`/`<script>` inline), 28 verificações responsivas (320–1280 px) e E2E real no Chromium contra Postgres 18 + Spring Boot + Angular.
-- **Etapa 9 concluída** (29/12/2026, branch `feat/stage-9-deploy`, PR #12 via `ponytail-task-to-pr`):
-  - **SPA + CSP estrita com nonce:** `web/SpaIndexController.java` serve `index.html` nas rotas explícitas da SPA (`/`, `/index.html`, `/entrar`, `/inicio`, `/transferir`, `/extrato`, `/auditoria`, `/comprovante/{id}`) injetando nonce aleatório por requisição em `<app-root ngCspNonce="...">`, `Cache-Control: no-store` e cabeçalho único `Content-Security-Policy` com `style-src 'self' 'nonce-<X>'` (zero `'unsafe-inline'`). APIs/actuator seguem protegidos sem nonce.
-  - **Docker e Compose full-stack:** `Dockerfile` multi-stage (`node:24-alpine` → `eclipse-temurin:25-jdk-alpine` → `eclipse-temurin:25-jre-alpine`, usuário não-root `app` sem `chown -R`, `-XX:MaxRAMPercentage=50.0`), `.dockerignore`, `compose.yaml` subindo `postgres` + `app` (`mem_limit: 512m`), `render.yaml` (`virginia`, `free`, `autoDeploy: false`) e `.env.example` (`APP_PORT`).
-  - **Banco e CI/CD:** `flyway-maven-plugin` em `backend/pom.xml`, `db/reset-demo.sql` (transação única com `truncate ... restart identity` + seed de `ISSUER`/`ana`/`bruno`/`carla`), `scripts/smoke-test.mjs` (Node 24, sem dependências, valida `X-App-Revision` contra `EXPECTED_REVISION` quando definido), `scripts/parse-pg-url.mjs`, job `docker` no `ci.yml`, `.github/workflows/deploy.yml` (migração como `wallet_owner`, `db/grants.sql` com `psql -1`, deploy hook do Render e smoke test esperando o commit publicado — guardado por `vars.DEPLOY_ENABLED == 'true'` ou `workflow_dispatch`), `.github/workflows/reset-demo.yml` (toda segunda 06:00 UTC + manual, `db/grants.sql` com `psql -1`) e guia em `docs/deploy.md`.
-  - **Verificação:** `91/91` backend (`mvnw verify`, incluindo `SpaServingAndCspTest` e teste do `db/reset-demo.sql`), `docker compose up -d --build --wait` saudável (imagem `373 MB`, RAM `217,6 MiB / 512 MiB`), `flyway:info` v4 no Postgres 18.7, `smoke-test.mjs` verde (`ok: true`, `wakeMs: 41`, `auditHealthy: true`) e E2E real no Chromium contra o contêiner de produção com **zero violações de CSP** (`securitypolicyviolation = 0`), reload direto em `/extrato`, `/comprovante/:id` e `/auditoria`, sem overflow em 1280 e 390 px.
-- **Próximo passo:** publicar no Neon + Render seguindo `docs/deploy.md` (opcional agora ou após merge do PR #12) e depois **Etapa 10** — teste de 10.000 transferências concorrentes via HTTP + relatório HTML no GitHub Pages.
+- **Etapa 9 concluída e no ar** (30/12/2026, PR #12 mergeado em `913ab62` com `ponytail-review (round 2): no findings`):
+  - **SPA + CSP estrita com nonce:** `web/SpaIndexController.java` serve `index.html` nas rotas explícitas da SPA injetando nonce aleatório por requisição em `<app-root ngCspNonce="...">`, `Cache-Control: no-store`, cabeçalho único `Content-Security-Policy` (`style-src 'self' 'nonce-<X>'`, zero `'unsafe-inline'`) e `X-App-Revision` (`RENDER_GIT_COMMIT`).
+  - **Docker e Compose full-stack:** `Dockerfile` multi-stage (usuário não-root `app` sem `chown -R`, `-XX:MaxRAMPercentage=50.0`, imagem `373 MB`, RAM `217,6 MiB / 512 MiB`), `compose.yaml` (`mem_limit: 512m`), `render.yaml`, `flyway-maven-plugin`, `db/reset-demo.sql`, `scripts/smoke-test.mjs`, `scripts/parse-pg-url.mjs`, `deploy.yml`, `reset-demo.yml` e `docs/deploy.md`.
+  - **Publicado em produção:** https://simulated-wallet-ledger.onrender.com (Render Docker free, Virgínia) + Neon PostgreSQL 18 (`aws-us-east-1`, papel `wallet_app` sem superuser, Flyway v1–v4, `db/grants.sql` em transação única). `DEPLOY_ENABLED=true`, `smoke-test.mjs` verde (`wakeMs: 993`, `X-App-Revision=913ab62`), `WALLET_SESSION` (`Path=/; Secure; HttpOnly; SameSite=Lax`) e Chromium ao vivo com `cspViolations: 0`.
+- **Etapa 10 concluída** (30/12/2026, branch `feat/stage-10-concurrency-report`, PR #13 via `ponytail-task-to-pr`):
+  - **Benchmark HTTP real (`@Tag("benchmark")`):** `HttpConcurrencyBenchmarkTest.java` excluído da suíte padrão em `backend/pom.xml` (`<test.excludedGroups>benchmark</test.excludedGroups>`). Roda primeiro o contraejemplo ingênuo (`NaiveTransferService`, 500 pedidos, `maxInFlight: 16`) e depois a prova real via `HttpClient` + *virtual threads* (10.000 transferências + 1.000 repetições = 11.000 requisições HTTP com sessão JDBC, CSRF e `Idempotency-Key`, `maxInFlight: 200`, `seed: 42`), conferindo as 8 invariantes por SQL independente + `GET /api/audit/summary` e gravando `reports/concurrency/report.json` (ignorado no `.gitignore`/`.dockerignore`).
+  - **Resultado local real (Windows 11 amd64, 16 CPUs, JDK 25.0.5.1, PostgreSQL 18.7):**
+    - Ingênua (500 pedidos, `maxInFlight: 16`): `R$ 24.604,67` (`+ R$ 4.604,67` inventados), `20` contas divergentes, `12` deadlocks, `7.714 ms`.
+    - Bloqueio em ordem + idempotência (11.000 HTTP, `maxInFlight: 200`): `9.276` feitas (`201`), `925` repetidas barradas (`200`), `799` sem saldo (`422`), `0` deadlocks, `0` erros, **`R$ 20.000,00` exatos**, soma geral `R$ 0,00`, `auditHealthy: true`, `20.682 ms` (`531,86 req/s`, `p50: 334,22 ms`, `p95: 702,66 ms`, `p99: 964,12 ms`, `máx: 1.473,41 ms`), **8/8 invariantes aprovadas**.
+  - **Relatório HTML Terafox e GitHub Pages:** `scripts/generate-concurrency-report.mjs` (Node 24, zero deps, design por **Claude Opus 5.6 `high`** porque `gpt-6.3-astra` estava indisponível no Codex) gera `index.html` autônomo (sem `<script>` e sem CDN, com escape HTML estrito, gráficos SVG inline, comparação lado a lado e aviso de simulação), `report.json` e `.nojekyll`. Testes em `scripts/generate-concurrency-report.test.mjs` (`8/8`). Link externo adicionado em `frontend/src/app/pages/audit/audit-page.html` (`102/102` Vitest, build `402,93 kB`).
+  - **CI e Pages:** job `benchmark-short` (1.000 transferências) em `.github/workflows/ci.yml` e `.github/workflows/pages.yml` (10.000 transferências + upload do artefato `concurrency-report-10k`; publicação no Pages guardada por `vars.PAGES_ENABLED == 'true'` ou `workflow_dispatch`).
+- **Próximo passo:** Etapa 11 — READMEs em inglês e português, GIF da demo, decisões restantes, checagem de segurança, tornar repositório público e ativar `PAGES_ENABLED=true`.
 
 ## Comandos
 
@@ -72,6 +78,7 @@ Em `backend/`:
 - Windows (PowerShell): `.\mvnw.cmd verify` (exige Docker Desktop ligado por causa dos testes com Testcontainers)
 - Linux/macOS: `./mvnw verify`
 - Rodar só uma classe de teste: `.\mvnw.cmd test -Dtest=AuthAndAccessApiTest`
+- Rodar o benchmark HTTP de 10.000 transferências (+ 1.000 repetições): `.\mvnw.cmd --batch-mode test "-Dtest.excludedGroups=" "-Dgroups=benchmark" "-Dtest=HttpConcurrencyBenchmarkTest" "-Dbenchmark.transfers=10000" "-Dbenchmark.maxInFlight=200" "-Dbenchmark.output=../reports/concurrency/report.json"`
 - Subir a API localmente (com `docker compose up -d --wait` antes): `.\mvnw.cmd spring-boot:run`
 
 Na raiz (stack completa local e smoke test):
@@ -81,6 +88,7 @@ Na raiz (stack completa local e smoke test):
 - Parar tudo: `docker compose down` (ou `down -v` para limpar volume)
 - Validar config: `docker compose config`
 - Smoke test contra instância local ou publicada: `node scripts/smoke-test.mjs http://127.0.0.1:8080`
+- Gerar relatório HTML de concorrência (e testar o gerador): `node --test scripts/generate-concurrency-report.test.mjs` e `node scripts/generate-concurrency-report.mjs reports/concurrency/report.json reports/concurrency/site`
 - Conferir migrações via Maven plugin: `.\mvnw.cmd -f backend\pom.xml flyway:info -Dflyway.url=jdbc:postgresql://127.0.0.1:5432/wallet -Dflyway.user=wallet_owner -Dflyway.password=wallet_dev_password`
 - Guia de deploy (Neon + Render + GitHub Actions): `docs/deploy.md`
 - **Nota Postgres 18:** o volume da imagem oficial `postgres:18` deve ser montado em `/var/lib/postgresql` (não `/var/lib/postgresql/data`).
@@ -101,7 +109,7 @@ Atual:
 
 ```
 .github/workflows/
-  ci.yml / deploy.yml / reset-demo.yml
+  ci.yml / deploy.yml / pages.yml / reset-demo.yml
 backend/
   .mvn/wrapper/maven-wrapper.properties
   mvnw / mvnw.cmd / mvnwDebug / mvnwDebug.cmd
@@ -171,6 +179,7 @@ backend/
     statement/
       StatementServiceTest.java
     wallet/
+      HttpConcurrencyBenchmarkTest.java
       IdempotencyIntegrationTest.java
       MoneyTest.java
       NaiveTransferIntegrationTest.java
@@ -188,6 +197,8 @@ docs/
     0002-ordered-row-locking.md
     0004-idempotency.md
 scripts/
+  generate-concurrency-report.mjs
+  generate-concurrency-report.test.mjs
   parse-pg-url.mjs
   smoke-test.mjs
 frontend/
