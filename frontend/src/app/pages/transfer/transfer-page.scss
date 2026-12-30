@@ -8,6 +8,7 @@ ol {
 li {
   flex: 1;
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: 8px;
   text-align: center;
   color: var(--color-muted);

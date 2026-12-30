@@ -428,9 +428,6 @@ nav a,
     transform: translateX(3px);
   }
 }
-.icon-button:active:not(:disabled) svg {
-  animation: tap-pop 210ms;
-}
 
 main > router-outlet + * {
   display: block;
@@ -460,11 +457,14 @@ main.returning {
 .stagger-up {
   animation: stagger-up 320ms var(--ease-out-cubic) backwards;
 }
-// Items 2 to 8 cascade in 30ms steps. Later items start at once.
-@for $i from 2 through 8 {
+// Items 2 to 7 cascade in 30ms steps; item 8 and later items share the 210ms cap.
+@for $i from 2 through 7 {
   .stagger-up:nth-child(#{$i}) {
     animation-delay: ($i - 1) * 30ms;
   }
+}
+.stagger-up:nth-child(n + 8) {
+  animation-delay: 210ms;
 }
 
 .spinner {
