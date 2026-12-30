@@ -5,10 +5,11 @@ import { AuditService } from '../../core/audit.service';
 import { formatBrlCents, formatDateTimePtBr } from '../../core/money';
 import { SessionService } from '../../core/session.service';
 import { FocusOnRender } from '../../shared/focus-on-render';
+import { SurfaceSheen } from '../../shared/surface-sheen';
 
 @Component({
   selector: 'app-audit-page',
-  imports: [RouterLink, FocusOnRender],
+  imports: [RouterLink, FocusOnRender, SurfaceSheen],
   templateUrl: './audit-page.html',
   styleUrl: './audit-page.scss',
 })

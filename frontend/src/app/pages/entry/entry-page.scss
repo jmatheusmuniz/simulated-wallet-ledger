@@ -51,7 +51,7 @@ figcaption {
   text-align: center;
 }
 .equation strong {
-  animation: reveal 200ms var(--ease-enter);
+  animation: fade-up 220ms var(--ease-out-cubic);
 }
 .equation span {
   display: inline-flex;
@@ -77,6 +77,8 @@ strong {
   height: 24px;
   color: var(--color-link);
   border-top: 2px solid;
+  transform-origin: center top;
+  animation: beam-settle 360ms var(--ease-out-cubic);
   &::before,
   &::after {
     content: '';
@@ -93,6 +95,14 @@ strong {
   &::after {
     right: -4px;
     background: var(--color-credit);
+  }
+}
+@keyframes beam-settle {
+  from {
+    transform: rotate(-1.8deg);
+  }
+  55% {
+    transform: rotate(0.9deg);
   }
 }
 .total {

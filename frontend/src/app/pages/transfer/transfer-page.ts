@@ -7,10 +7,11 @@ import { mapTransferError, TransferService } from '../../core/transfer.service';
 import { injectExpiredSessionHandler } from '../../shared/expired-session';
 import { FocusOnRender } from '../../shared/focus-on-render';
 import { ReceiptDetails } from '../../shared/receipt-details';
+import { SurfaceSheen } from '../../shared/surface-sheen';
 
 @Component({
   selector: 'app-transfer-page',
-  imports: [RouterLink, FocusOnRender, ReceiptDetails],
+  imports: [RouterLink, FocusOnRender, ReceiptDetails, SurfaceSheen],
   templateUrl: './transfer-page.html',
   styleUrl: './transfer-page.scss',
 })

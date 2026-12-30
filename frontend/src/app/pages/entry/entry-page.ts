@@ -5,10 +5,11 @@ import { Landscape } from '../../shared/landscape/landscape';
 import { Feedback } from '../../shared/feedback';
 import { formatBrlCents, formatSignedBrl } from '../../core/money';
 import { SimulationNotice } from '../../shared/simulation-notice/simulation-notice';
+import { SurfaceSheen } from '../../shared/surface-sheen';
 
 @Component({
   selector: 'app-entry-page',
-  imports: [RouterLink, SimulationNotice, Landscape],
+  imports: [RouterLink, SimulationNotice, Landscape, SurfaceSheen],
   templateUrl: './entry-page.html',
   styleUrl: './entry-page.scss',
 })

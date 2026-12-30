@@ -56,9 +56,34 @@ The two pages of the [fox emblem](frontend/public/ledger.svg) mirror the debit a
 
 ## Motion
 
-- **Archetype:** Corporate / restrained (`cubic-bezier(0.2, 0, 0, 1)`).
-- **Durations:** `160ms` for hover/press/focus feedback; `220ms` for state reveals and tab transitions. Route slides last `280ms`. Pointer parallax moves the landscape by at most `7px` horizontally and `4px` vertically.
-- **Accessibility:** disable transitions and animations under `@media (prefers-reduced-motion: reduce)`.
+- **Archetype:** Corporate / restrained. `--ease-standard` (`cubic-bezier(0.2, 0, 0, 1)`) and `--ease-enter` drive route changes, the segmented control and the landscape.
+- **Ported presets:** curves, durations and keyframe values come from the animation catalog of [BamboUI](https://github.com/Scrakk-Team/bamboui) (Apache-2.0), rewritten as CSS. No BamboUI code, React Bits component or npm dependency is included.
+
+| Curve token | Value |
+|---|---|
+| `--ease-out-cubic` | `cubic-bezier(0.33, 1, 0.68, 1)` |
+| `--ease-out-back` | `cubic-bezier(0.34, 1.56, 0.64, 1)` |
+| `--ease-in-cubic` | `cubic-bezier(0.32, 0, 0.67, 0)` |
+| `--ease-ripple` | `cubic-bezier(0.16, 1, 0.3, 1)` |
+
+| Preset | Timing | Movement | Use |
+|---|---|---|---|
+| `fade_up` | 260ms (220ms on example amounts) | rise 10px | `.reveal`, amounts in the entry example |
+| `stagger_up` | 320ms, 30ms steps, 210ms cap | rise 12px from scale 0.98 | statement rows and audit cells (`.stagger-up`; items after the 8th start at once) |
+| `glass_reveal` | 300ms | scale 0.97 to 1 (0.95 in the original) | main panels (`.glass-reveal`) |
+| `pop_in` | 280ms, `out_back` | scale 0.86 and 4px | success icon, with the drawn check |
+| `slide_in` | 240ms | from 10px left | the display name field and inline validation (`.slide-in`) |
+| `scale_fade` / `dismiss` | 240ms / 180ms | scale 0.93 in, 0.95 out | confirmation toast |
+| `shake` | 380ms | 7px, damped | error alerts |
+| `press_compress` | 110ms | scale 0.95 and 1.5px down | every button and link control |
+| `hover_nudge` | 160ms | 3px right | the icon inside a button; the button itself never moves on hover |
+| `tap_pop` | 210ms | scale 1.08 at 38% | selected chips and icon button glyphs |
+| `ripple_expand` | 620ms | 10px ring that fades out | buttons, on release |
+
+- **Focal moment:** changing the amount in the entry example tilts the balance beam and lets it settle level (`-1.8deg`, `0.9deg`, `0deg` in `360ms`). The debit and credit text changes at once; amounts are never interpolated.
+- **Transfer steps:** each progress bar fills from left to right in `260ms`.
+- **Pointer sheen:** `appSurfaceSheen` (original code, MIT like the rest of the project) moves a faint cyan highlight behind card content. It reacts to a mouse only and sets `--sheen-x`, `--sheen-y` and `--sheen-on` through CSSOM, so the CSP needs no `'unsafe-inline'`. Landscape parallax stays within `7px` horizontally and `4px` vertically.
+- **Reduced motion:** under `prefers-reduced-motion: reduce` all movement stops, including keyframes, press scaling, stagger, parallax and sheen. Color, background, border and opacity feedback stays at `120ms ease-out`, and the spinner becomes a still ellipsis. Transform resets are scoped to interactive elements because the skip link, the segmented control and the landscape are positioned with transforms.
 
 ## Layout & Responsive Behavior
 

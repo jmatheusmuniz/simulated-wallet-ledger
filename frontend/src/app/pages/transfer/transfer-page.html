@@ -1,4 +1,8 @@
-<section class="surface-card ledger-panel" [attr.aria-busy]="loading() || busy()">
+<section
+  class="surface-card ledger-panel glass-reveal"
+  appSurfaceSheen
+  [attr.aria-busy]="loading() || busy()"
+>
   <ol aria-label="Etapas da transferência">
     @for (label of ['Dados', 'Revisão', 'Comprovante']; track label) {
       <li [attr.aria-current]="step() === $index ? 'step' : null" [class.done]="step() > $index">
@@ -50,7 +54,7 @@
             [attr.aria-describedby]="handleError() ? 'handle-error' : null"
           />
           @if (handleError()) {
-            <p id="handle-error" class="debit" aria-live="polite">{{ handleError() }}</p>
+            <p id="handle-error" class="debit slide-in" aria-live="polite">{{ handleError() }}</p>
           }
           @if (contacts().length) {
             <div class="chips" role="group" aria-label="Contatos">
@@ -83,7 +87,7 @@
             [attr.aria-describedby]="amountError() ? 'amount-error' : null"
           />
           @if (amountError()) {
-            <p class="debit" id="amount-error" aria-live="polite">{{ amountError() }}</p>
+            <p class="debit slide-in" id="amount-error" aria-live="polite">{{ amountError() }}</p>
           }
           <div class="chips" role="group" aria-label="Valores fictícios">
             @for (value of [25, 50, 100]; track value) {
@@ -102,9 +106,7 @@
         <div class="field">
           <div class="page-heading">
             <label for="transfer-description">Descrição (opcional)</label
-            ><span class="tabular-nums" id="counter"
-              >{{ description().length }} / 140</span
-            >
+            ><span class="tabular-nums" id="counter">{{ description().length }} / 140</span>
           </div>
           <input
             #descriptionField
