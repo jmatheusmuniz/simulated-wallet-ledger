@@ -80,6 +80,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - name: Test report generator
+        run: node --test scripts/generate-concurrency-report.test.mjs
       - name: Run 1k concurrent HTTP transfer benchmark
         working-directory: backend
         run: |
@@ -90,11 +92,11 @@ jobs:
             -Dbenchmark.transfers=1000 \
             -Dbenchmark.maxInFlight=200 \
             -Dbenchmark.output=../reports/concurrency/report.json
-      - name: Test report generator
-        run: node --test scripts/generate-concurrency-report.test.mjs
       - name: Generate HTML report
+        if: ${{ !cancelled() && hashFiles('reports/concurrency/report.json') != '' }}
         run: node scripts/generate-concurrency-report.mjs reports/concurrency/report.json reports/concurrency/site
       - name: Upload short concurrency report artifact
+        if: ${{ !cancelled() && hashFiles('reports/concurrency/site/index.html') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: concurrency-report-short
