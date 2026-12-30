@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -31,6 +29,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - name: Test report generator
+        run: node --test scripts/generate-concurrency-report.test.mjs
       - name: Run 10k concurrent HTTP transfer benchmark
         working-directory: backend
         run: |
@@ -41,18 +41,18 @@ jobs:
             -Dbenchmark.transfers=10000 \
             -Dbenchmark.maxInFlight=200 \
             -Dbenchmark.output=../reports/concurrency/report.json
-      - name: Test report generator
-        run: node --test scripts/generate-concurrency-report.test.mjs
       - name: Generate HTML report
+        if: ${{ !cancelled() && hashFiles('reports/concurrency/report.json') != '' }}
         run: node scripts/generate-concurrency-report.mjs reports/concurrency/report.json reports/concurrency/site
       - name: Upload downloadable concurrency report
+        if: ${{ !cancelled() && hashFiles('reports/concurrency/site/index.html') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: concurrency-report-10k
           path: reports/concurrency/site
           retention-days: 30
       - name: Upload GitHub Pages artifact
-        if: github.event_name == 'workflow_dispatch' || vars.PAGES_ENABLED == 'true'
+        if: ${{ success() && (github.event_name == 'workflow_dispatch' || vars.PAGES_ENABLED == 'true') }}
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: reports/concurrency/site
@@ -62,6 +62,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

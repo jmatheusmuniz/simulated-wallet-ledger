@@ -90,10 +90,7 @@ class HttpConcurrencyBenchmarkTest {
                 .build();
         String baseUrl = "http://127.0.0.1:" + port;
 
-        // Phase A: intentionally broken naive baseline (does not fail the suite).
-        NaiveResult naive = runNaiveBaseline(naiveRequests, seed);
-
-        // Phase B: real HTTP concurrency proof with Spring Security, Session JDBC, CSRF, and Idempotency-Key.
+        // Phase B runs before Phase A so naive baseline deadlocks cannot leak into pg_stat_database.deadlocks.
         resetDatabase();
         jdbc.sql("insert into account (kind) values ('ISSUER')").update();
 
@@ -109,11 +106,11 @@ class HttpConcurrencyBenchmarkTest {
         AtomicInteger succeeded = new AtomicInteger();
         AtomicInteger replayed = new AtomicInteger();
         AtomicInteger insufficientFunds = new AtomicInteger();
-        AtomicInteger deadlocks = new AtomicInteger();
         AtomicInteger unexpectedErrors = new AtomicInteger();
         ConcurrentLinkedQueue<String> errorSamples = new ConcurrentLinkedQueue<>();
         Semaphore semaphore = new Semaphore(maxInFlight);
 
+        long deadlocksBefore = queryDatabaseDeadlocks();
         long startNanos = System.nanoTime();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int idx = 0; idx < specs.size(); idx++) {
@@ -133,7 +130,6 @@ class HttpConcurrencyBenchmarkTest {
                                     .POST(HttpRequest.BodyPublishers.ofString(spec.jsonBody(), StandardCharsets.UTF_8))
                                     .build();
                             HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                            latenciesMicros[slot] = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - reqStart);
 
                             int status = res.statusCode();
                             String replayedHeader = res.headers().firstValue("Idempotent-Replayed").orElse("");
@@ -145,15 +141,13 @@ class HttpConcurrencyBenchmarkTest {
                             } else if (status == 422 && body.toLowerCase(Locale.ROOT).contains("insufficient funds")) {
                                 insufficientFunds.incrementAndGet();
                             } else {
-                                if (body.contains("40P01") || body.toLowerCase(Locale.ROOT).contains("deadlock")) {
-                                    deadlocks.incrementAndGet();
-                                }
                                 unexpectedErrors.incrementAndGet();
                                 if (errorSamples.size() < 5) {
                                     errorSamples.add("HTTP " + status + ": " + body.replaceAll("\\s+", " ").trim());
                                 }
                             }
                         } finally {
+                            latenciesMicros[slot] = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - reqStart);
                             semaphore.release();
                         }
                     } catch (Throwable ex) {
@@ -168,7 +162,17 @@ class HttpConcurrencyBenchmarkTest {
         long elapsedMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
 
         LedgerCheck check = checkLedgerInvariants();
-        boolean auditHealthy = fetchAuditHealthy(client, baseUrl);
+        boolean auditHealthy = fetchAuditHealthy(client, baseUrl, errorSamples);
+        if (unexpectedErrors.get() > 0) {
+            // Allow PostgreSQL's 500 ms idle stats timer to flush deadlock counters from pooled backends.
+            Thread.sleep(600);
+        }
+        long deadlocksAfter = queryDatabaseDeadlocks();
+        long deadlocks = Math.max(0L, deadlocksAfter - deadlocksBefore);
+
+        // Phase A: intentionally broken naive baseline (does not fail the suite).
+        NaiveResult naive = runNaiveBaseline(naiveRequests, seed);
+
         int outcomeSum = succeeded.get() + replayed.get() + insufficientFunds.get();
 
         Arrays.sort(latenciesMicros);
@@ -205,9 +209,9 @@ class HttpConcurrencyBenchmarkTest {
                                 && check.transferTransactionCount() == succeeded.get()),
                 invariant("http_outcomes_and_audit", "Reconciliação HTTP (feitas + repetidas + sem saldo), deadlocks e auditoria",
                         specs.size() + " | 0 deadlocks | 0 erros | audit=ok",
-                        outcomeSum + " | " + deadlocks.get() + " deadlocks | " + unexpectedErrors.get() + " erros | audit=" + (auditHealthy ? "ok" : "fail"),
+                        outcomeSum + " | " + deadlocks + " deadlocks | " + unexpectedErrors.get() + " erros | audit=" + (auditHealthy ? "ok" : "fail"),
                         outcomeSum == specs.size()
-                                && deadlocks.get() == 0
+                                && deadlocks == 0L
                                 && unexpectedErrors.get() == 0
                                 && auditHealthy)
         );
@@ -261,7 +265,7 @@ class HttpConcurrencyBenchmarkTest {
         ordered.put("succeeded", succeeded.get());
         ordered.put("replayed", replayed.get());
         ordered.put("insufficientFunds", insufficientFunds.get());
-        ordered.put("deadlocks", deadlocks.get());
+        ordered.put("deadlocks", deadlocks);
         ordered.put("unexpectedErrors", unexpectedErrors.get());
         ordered.put("errorSamples", new ArrayList<>(errorSamples));
         ordered.put("customerTotalCents", check.customerTotalCents());
@@ -293,7 +297,7 @@ class HttpConcurrencyBenchmarkTest {
                         + "deadlocks=%d unexpected=%d elapsedMs=%d rps=%.2f p50=%.2f p95=%.2f p99=%.2f "
                         + "naiveDiffCents=%d naiveDeadlocks=%d invariantsPassed=%s%n",
                 outputPath.toAbsolutePath(), specs.size(), succeeded.get(), replayed.get(),
-                insufficientFunds.get(), deadlocks.get(), unexpectedErrors.get(), elapsedMs, rps,
+                insufficientFunds.get(), deadlocks, unexpectedErrors.get(), elapsedMs, rps,
                 p50, p95, p99, naive.customerTotalCents() - EXPECTED_CUSTOMER_TOTAL_CENTS,
                 naive.deadlocks(), invariantsPassed
         );
@@ -308,7 +312,7 @@ class HttpConcurrencyBenchmarkTest {
         assertEquals(0, check.unlinkedKeys());
         assertEquals(succeeded.get(), check.transferTransactionCount());
         assertEquals(specs.size(), outcomeSum);
-        assertEquals(0, deadlocks.get());
+        assertEquals(0L, deadlocks);
         assertEquals(0, unexpectedErrors.get(), () -> "Unexpected errors: " + errorSamples);
         assertTrue(auditHealthy, "GET /api/audit/summary must report healthy=true");
     }
@@ -428,15 +432,40 @@ class HttpConcurrencyBenchmarkTest {
         return xsrf;
     }
 
-    private boolean fetchAuditHealthy(HttpClient client, String baseUrl) throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/audit/summary")).GET().build();
-        HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        assertEquals(200, res.statusCode(), "GET /api/audit/summary failed: " + res.statusCode());
-        JsonNode node = objectMapper.readTree(res.body());
-        return node.path("healthy").asBoolean(false)
-                && node.path("totalCents").asLong(1L) == 0L
-                && node.path("mismatchedAccounts").asInt(1) == 0
-                && node.path("unbalancedTransactions").asInt(1) == 0;
+    private long queryDatabaseDeadlocks() {
+        Long count = tx.execute(status -> {
+            jdbc.sql("select pg_stat_clear_snapshot()").query((rs, rowNum) -> 0).single();
+            return jdbc.sql("select coalesce(deadlocks, 0) from pg_stat_database where datname = current_database()")
+                    .query(Long.class)
+                    .single();
+        });
+        return count == null ? 0L : count;
+    }
+
+    private boolean fetchAuditHealthy(HttpClient client, String baseUrl, ConcurrentLinkedQueue<String> errorSamples) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/audit/summary"))
+                    .timeout(Duration.ofSeconds(15))
+                    .GET()
+                    .build();
+            HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (res.statusCode() != 200) {
+                errorSamples.add("GET /api/audit/summary HTTP " + res.statusCode());
+                return false;
+            }
+            JsonNode node = objectMapper.readTree(res.body());
+            return node.path("healthy").asBoolean(false)
+                    && node.path("totalCents").asLong(1L) == 0L
+                    && node.path("mismatchedAccounts").asInt(1) == 0
+                    && node.path("unbalancedTransactions").asInt(1) == 0;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            errorSamples.add("GET /api/audit/summary InterruptedException: " + ex.getMessage());
+            return false;
+        } catch (Exception ex) {
+            errorSamples.add("GET /api/audit/summary " + ex.getClass().getSimpleName() + ": " + ex.getMessage());
+            return false;
+        }
     }
 
     private List<HttpTransferSpec> generateHttpRequests(
