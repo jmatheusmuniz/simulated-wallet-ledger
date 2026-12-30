@@ -1,0 +1,71 @@
+name: Concurrency Report & Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Run 10k concurrent HTTP transfer benchmark
+        working-directory: backend
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress test \
+            -Dtest.excludedGroups= \
+            -Dgroups=benchmark \
+            -Dtest=HttpConcurrencyBenchmarkTest \
+            -Dbenchmark.transfers=10000 \
+            -Dbenchmark.maxInFlight=200 \
+            -Dbenchmark.output=../reports/concurrency/report.json
+      - name: Test report generator
+        run: node --test scripts/generate-concurrency-report.test.mjs
+      - name: Generate HTML report
+        run: node scripts/generate-concurrency-report.mjs reports/concurrency/report.json reports/concurrency/site
+      - name: Upload downloadable concurrency report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: concurrency-report-10k
+          path: reports/concurrency/site
+          retention-days: 30
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'workflow_dispatch' || vars.PAGES_ENABLED == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: reports/concurrency/site
+
+  deploy-pages:
+    needs: benchmark
+    if: github.event_name == 'workflow_dispatch' || vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
