@@ -20,6 +20,7 @@ frontend/dist/
 frontend/.angular/
 
 # Local tools, IDEs and OS
+reports/
 graphify-out/
 .idea/
 *.iml
