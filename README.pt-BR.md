@@ -111,6 +111,8 @@ docker compose up -d --wait postgres
 npm ci && npm start
 ```
 
+Depois abra `http://localhost:4200` (o servidor de desenvolvimento do Angular encaminha `/api` e `/actuator` para `http://127.0.0.1:8080`).
+
 No Windows PowerShell, use `.\mvnw.cmd` no lugar de `./mvnw`.
 
 ## Como repetir o teste de concorrência
