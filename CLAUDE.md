@@ -62,11 +62,13 @@ Repositório no GitHub: `https://github.com/jmatheusmuniz/simulated-wallet-ledge
     - Bloqueio em ordem + idempotência (11.000 HTTP, `maxInFlight: 200`): `9.276` feitas (`201`), `925` repetidas barradas (`200`), `799` sem saldo (`422`), `0` deadlocks, `0` erros, **`R$ 20.000,00` exatos**, soma geral `R$ 0,00`, `auditHealthy: true`, `20.682 ms` (`531,86 req/s`, `p50: 334,22 ms`, `p95: 702,66 ms`, `p99: 964,12 ms`, `máx: 1.473,41 ms`), **8/8 invariantes aprovadas**.
   - **Relatório HTML Terafox e GitHub Pages:** `scripts/generate-concurrency-report.mjs` (Node 24, zero deps, design por **Claude Opus 5.6 `high`** porque `gpt-6.3-astra` estava indisponível no Codex) gera `index.html` autônomo (sem `<script>` e sem CDN, com escape HTML estrito, gráficos SVG inline, comparação lado a lado e aviso de simulação), `report.json` e `.nojekyll`. Testes em `scripts/generate-concurrency-report.test.mjs` (`8/8`). Link externo adicionado em `frontend/src/app/pages/audit/audit-page.html`.
   - **CI e Pages:** job `benchmark-short` (1.000 transferências) em `.github/workflows/ci.yml` e `.github/workflows/pages.yml` (10.000 transferências; `Test report generator` logo após `setup-node`; artefatos de diagnóstico retidos com `!cancelled() && hashFiles(...) != ''`; `upload-pages-artifact` em `success()` e `pages: write` / `id-token: write` só em `deploy-pages`, guardado por `vars.PAGES_ENABLED == 'true'` ou `workflow_dispatch`).
-- **Animações e micro-interações BamboUI** (30/12/2026, PR #16 mergeado em `52947f0` + PR #17):
+- **Animações e micro-interações BamboUI concluídas** (30/12/2026, PR #16 mergeado em `52947f0` + PR #17 mergeado em `1170088` com `ponytail-review (round 1): no findings`):
   - Portados curvas, durações e keyframes **Apache-2.0** do `Scrakk-Team/bamboui` (`--ease-out-cubic`, `--ease-out-back`, `--ease-in-cubic`, `--ease-ripple`, `fade_up`, `stagger_up`, `glass_reveal`, `pop_in`, `slide_in`, `scale_fade`/`dismiss`, `shake`, `press_compress`, `hover_nudge`, `tap_pop`, `ripple_expand`) para `frontend/src/styles.scss` e templates/estilos dos componentes, mantendo paleta Terafox, orçamento `< 4 kB` por SCSS e CSP estrita (`ngCspNonce`, zero `style=` inline).
-  - Momento focal na entrada (`entry-page`): viga de partidas dobradas inclina e estabiliza (`-1.8° → 0.9° → 0°` em `360ms`) sem interpolar os valores monetários. Barras de progresso do fluxo `/transferir` preenchem da esquerda para a direita (`260ms`). Diretiva original MIT `[appSurfaceSheen]` (`frontend/src/app/shared/surface-sheen.ts` + `surface-sheen.spec.ts`) aplica brilho sutil ao mouse via CSSOM. `prefers-reduced-motion` mantém feedback curto de cor/opacidade (`120ms ease-out`) e spinner estático em reticências, com reset de `transform` restrito aos controles interativos. `DESIGN.md` atualizado.
-  - Implementado por **Claude Opus 5.6 (`high`)** enquanto `gpt-6.3-astra` seguia indisponível no Codex. Verificado: `109/109` Vitest (16 arquivos), build de produção `0` erros / `0` avisos (maior SCSS `entry-page.scss`, `3.211 bytes`), e 56 medições Playwright/Chromium (`7` rotas × `4` larguras × `2` modos de movimento) com `0 px` overflow e `0` erros de CSP.
-- **Próximo passo:** Etapa 11 — READMEs em inglês e português, GIF da demo, decisões restantes, checagem de segurança, tornar repositório público e ativar `PAGES_ENABLED=true`.
+  - Momento focal na entrada (`entry-page`): viga de partidas dobradas inclina e estabiliza (`-1.8° → 0.9° → 0°` em `360ms`) sem interpolar os valores monetários. Barras de progresso do fluxo `/transferir` preenchem da esquerda para a direita (`260ms`, com `grid-template-rows: 1fr auto` para manter a trilha alinhada). Diretiva original MIT `[appSurfaceSheen]` (`frontend/src/app/shared/surface-sheen.ts` + `surface-sheen.spec.ts`) aplica brilho sutil ao mouse via CSSOM. `.stagger-up` limita o atraso em `210ms` a partir do 8º item. `prefers-reduced-motion` mantém feedback curto de cor/opacidade (`120ms ease-out`) e spinner estático em reticências, com reset de `transform` restrito aos controles interativos. `DESIGN.md` atualizado.
+  - Implementado por **Claude Opus 5.6 (`high`)** enquanto `gpt-6.3-astra` seguia indisponível no Codex. Verificado: `109/109` Vitest (16 arquivos), build de produção `0` erros / `0` avisos (`407,31 kB`), e 56 medições Playwright/Chromium (`7` rotas × `4` larguras × `2` modos de movimento) com `0 px` overflow e `0` erros de CSP.
+- **Etapa 11 — Parte A (acabamento pré-abertura)** (30/12/2026, branch `docs/stage-11-readme-and-release`, PR #18):
+  - ADRs restantes (`0001-double-entry-ledger.md`, `0003-jdbc-client-over-jpa.md`, `0005-modular-monolith.md`), `SECURITY.md`, `.github/dependabot.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/demo.gif` gravado ao vivo contra `docker compose up -d --build --wait`, e READMEs humanizados em inglês (`README.md`) e português (`README.pt-BR.md`) com números da execução `52742122732` (`1170088`) do `pages.yml`.
+- **Próximo passo:** após merge da PR #18 e aval do dono, definir descrição/tópicos, tornar o repositório público, ativar GitHub Pages + `PAGES_ENABLED=true` e disparar `pages.yml`.
 
 ## Comandos
 
@@ -112,8 +114,11 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 Atual:
 
 ```
-.github/workflows/
-  ci.yml / deploy.yml / pages.yml / reset-demo.yml
+.github/
+  dependabot.yml
+  PULL_REQUEST_TEMPLATE.md
+  workflows/
+    ci.yml / deploy.yml / pages.yml / reset-demo.yml
 backend/
   .mvn/wrapper/maven-wrapper.properties
   mvnw / mvnw.cmd / mvnwDebug / mvnwDebug.cmd
@@ -195,11 +200,15 @@ db/
   grants.sql
   reset-demo.sql
 docs/
+  demo.gif
   deploy.md
   design-system.svg
   decisions/
+    0001-double-entry-ledger.md
     0002-ordered-row-locking.md
+    0003-jdbc-client-over-jpa.md
     0004-idempotency.md
+    0005-modular-monolith.md
 scripts/
   generate-concurrency-report.mjs
   generate-concurrency-report.test.mjs
@@ -238,16 +247,10 @@ DESIGN.md
 Dockerfile
 compose.yaml
 LICENSE
-render.yaml
-```
-
-Prevista nas próximas etapas:
-
-```
-docs/          demais ADRs e diagramas
 README.md
 README.pt-BR.md
 SECURITY.md
+render.yaml
 ```
 
 ## Regras do projeto
